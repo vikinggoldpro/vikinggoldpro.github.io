@@ -183,7 +183,11 @@ function cardsN(e, tid) {
   if (d.length) { const m = d.filter(x => String(x.team?.id) === String(tid)); return { y: m.filter(x => x.yellowCard).length, r: m.filter(x => x.redCard).length }; }
   return E[e.id]?.fin?.cnt?.[tid] || { y: 0, r: 0 };
 }
-const KINDS = [['main', 'Főtipp'], ['team', 'Csapatgól'], ['gg', 'GG/NG'], ['ou', 'Gól 2,5'], ['corners', 'Szöglet'], ['cards', 'Lap']];
+const shG = n => n.replace(/^Több mint ([\d,]+) gól/, 'Over $1').replace(/^Kevesebb mint ([\d,]+) gól/, 'Under $1').replace('BTTS igen', 'GG').replace('BTTS nem', 'NG');
+const shT = n => n.replace(/^Hazai/, 'H').replace(/^Vendég/, 'V').replace(/ gól$/, '').replace('legfeljebb', 'max');
+const RESF = (n, hn, an) => ({ 'Hazai győzelem (1)': `${hn} nyer`, 'Vendéggyőzelem (2)': `${an} nyer`, '1X': `${hn} nyer vagy döntetlen`, 'X2': `${an} nyer vagy döntetlen`, '12': 'Nem lesz döntetlen', 'Hazai +1,5': `${hn} +1,5 (legfeljebb 1 góllal kap ki)`, 'Vendég +1,5': `${an} +1,5 (legfeljebb 1 góllal kap ki)` })[n] || n;
+const RESS = { 'Hazai győzelem (1)': 'Hazai', 'Vendéggyőzelem (2)': 'Vendég', 'Hazai +1,5': 'H +1,5', 'Vendég +1,5': 'V +1,5' };
+const KINDS = [['res', 'Eredmény'], ['main', 'Főtipp'], ['team', 'Csapatgól'], ['gg', 'GG/NG'], ['ou', 'Gól 2,5'], ['corners', 'Szöglet'], ['cards', 'Lap']];
 const KN = Object.fromEntries(KINDS);
 const savedC = {};
 function saved(id) {
@@ -195,20 +199,22 @@ const tipsOf = e => (isFinal(e) && saved(e.id)) || E[e.id] || null;
 function judge(e, x) {
   const v = {}; if (!x || !isFinal(e)) return v;
   const h = goals(side(e, 'home')), a = goals(side(e, 'away'));
-  ['main', 'team', 'gg', 'ou'].forEach(k => { if (x[k]) v[k] = x[k].ok !== undefined ? x[k].ok : x[k].f ? !!x[k].f(h, a) : undefined; });
+  ['main', 'team', 'gg', 'ou', 'res'].forEach(k => { if (x[k]) v[k] = x[k].ok !== undefined ? x[k].ok : x[k].f ? !!x[k].f(h, a) : undefined; });
   const f = x.fin;
   if (x.cards) v.cards = x.cards.ok !== undefined ? x.cards.ok : f && !isNaN(f.y) && x.cards.line ? (x.cards.dir === 'under' ? f.y < x.cards.line : f.y > x.cards.line) : undefined;
   if (x.corners) v.corners = x.corners.ok !== undefined ? x.corners.ok : f && !isNaN(f.corners) ? f.corners > 7.5 : undefined;
   return v;
 }
 function chipsHtml(e) {
-  const x = tipsOf(e); if (!x) return '';
-  const v = judge(e, x);
-  const it = KINDS.filter(([k]) => x[k]).map(([k, n]) => {
+  const x = tipsOf(e), sv = isFinal(e) && saved(e.id), one = t => `<span class="vs-bd"><span class="vs-ck nu"><i></i>${t}</span></span>`;
+  if (!x || (!sv && !x.ready)) return one(e.slug ? 'Elemzés…' : 'Nincs adat');
+  const v = judge(e, x), seen = new Set();
+  const it = ['res', 'main', 'ou', 'gg', 'team', 'cards', 'corners'].filter(k => x[k]).flatMap(k => {
+    const t = x[k], w = t.short || t.txt; if (seen.has(w)) return []; seen.add(w);
     const ok = v[k], cl = ok === true ? 'ok' : ok === false ? 'no' : 'nu';
-    return `<span class="vs-ck ${cl}" title="${esc(`${n}: ${x[k].txt}${x[k].v ? ` (${x[k].v}%)` : ''}`)}"><i></i>${n}: ${esc(x[k].txt)}</span>`;
+    return [`<span class="vs-ck ${cl}" title="${esc(`${KN[k]}: ${t.full || t.txt}${t.v ? ` (${t.v}%)` : ''}`)}"><i></i>${esc(w)}</span>`];
   });
-  return it.length ? `<span class="vs-bd">${it.join('')}</span>` : '';
+  return it.length ? `<span class="vs-bd">${it.join('')}</span>` : one('Nincs tipp');
 }
 function sumHtml(e) {
   const st = status(e).type.state;
@@ -247,7 +253,7 @@ function topHtml() {
   const by = {};
   list.forEach(e => {
     const x = tipsOf(e); if (!x) return; const r = judge(e, x);
-    ['main', 'team', 'gg', 'ou', 'cards'].forEach(k => { const t = x[k]; if (t && t.v >= 65 && (!by[e.id] || t.v > by[e.id].t.v)) by[e.id] = { e, k, t, r: r[k] }; });
+    ['res', 'main', 'team', 'gg', 'ou', 'cards'].forEach(k => { const t = x[k]; if (t && t.v >= 65 && (!by[e.id] || t.v > by[e.id].t.v)) by[e.id] = { e, k, t, r: r[k] }; });
   });
   const top = Object.values(by).sort((a, b) => b.t.v - a.t.v).slice(0, 4);
   if (!top.length) return '';
@@ -291,8 +297,8 @@ function model(H, A, LH, LV) {
   const rate = (s, f) => { let v = 0, w = 0; s.forEach((m, i) => { if (m.length) { v += W[i] * m.filter(f).length / m.length; w += W[i]; } }); return v / w; };
   const n = Math.min(hs[0].length, as[0].length);
   const rows = [
-    ['Hazai győzelem (1)', (i, j) => i > j, 55], ['Döntetlen (X)', (i, j) => i === j, 55], ['Vendéggyőzelem (2)', (i, j) => i < j, 55],
-    ['1X', (i, j) => i >= j], ['X2', (i, j) => i <= j], ['12', (i, j) => i !== j],
+    ['Hazai győzelem (1)', (i, j) => i > j, 52, 0, 1], ['Döntetlen (X)', (i, j) => i === j, 55, 0, 1], ['Vendéggyőzelem (2)', (i, j) => i < j, 52, 0, 1],
+    ['1X', (i, j) => i >= j, 72, 0, 1], ['X2', (i, j) => i <= j, 72, 0, 1], ['12', (i, j) => i !== j, 78, 0, 1], ['Hazai +1,5', (i, j) => i - j >= -1, 82, 0, 1], ['Vendég +1,5', (i, j) => j - i >= -1, 82, 0, 1],
     ['Több mint 1,5 gól', (i, j) => i + j > 1, 76], ['Kevesebb mint 1,5 gól', (i, j) => i + j < 2, 68],
     ['Több mint 2,5 gól', (i, j) => i + j > 2, 62], ['Kevesebb mint 2,5 gól', (i, j) => i + j < 3, 58],
     ['Több mint 3,5 gól', (i, j) => i + j > 3, 50], ['Kevesebb mint 3,5 gól', (i, j) => i + j < 4, 72],
@@ -300,10 +306,10 @@ function model(H, A, LH, LV) {
     // csapatgól piacok (külön főtippet adnak)
     ['Hazai 1+ gól', i => i > 0, 74, 1], ['Hazai 2+ gól', i => i > 1, 52, 1], ['Hazai legfeljebb 1 gól', i => i < 2, 68, 1], ['Hazai legfeljebb 2 gól', i => i < 3, 85, 1],
     ['Vendég 1+ gól', (i, j) => j > 0, 74, 1], ['Vendég 2+ gól', (i, j) => j > 1, 52, 1], ['Vendég legfeljebb 1 gól', (i, j) => j < 2, 68, 1], ['Vendég legfeljebb 2 gól', (i, j) => j < 3, 85, 1]
-  ].map(([name, f, min, grp]) => {
+  ].map(([name, f, min, grp, res]) => {
     const mp = 100 * cells.filter(c => f(c.i, c.j)).reduce((s, c) => s + c.p, 0);
     const ep = 50 * (rate(hs, x => f(x.gf, x.ga)) + rate(as, x => f(x.ga, x.gf)));
-    return { name, f, min, mp, ep, grp };
+    return { name, f, min, mp, ep, grp, res };
   });
   const norm = rows[0].ep + rows[1].ep + rows[2].ep; rows.slice(0, 3).forEach(r => r.ep *= 100 / norm);
   rows.forEach(r => {
@@ -314,11 +320,13 @@ function model(H, A, LH, LV) {
   const top3 = rows.slice(0, 3), diff = 100 - top3.reduce((s, r) => s + r.v, 0);
   top3.reduce((a, b) => b.v > a.v ? b : a).v += diff;
   const best = grp => {
-    const cand = rows.filter(r => !!r.grp === grp && r.st === 'megfelel').sort((a, b) => (b.v - b.min) - (a.v - a.min));
+    const cand = rows.filter(r => !!r.grp === grp && !r.res && r.st === 'megfelel').sort((a, b) => (b.v - b.min) - (a.v - a.min));
     return cand.filter(r => (cand[0].v - cand[0].min) - (r.v - r.min) <= 2).sort((a, b) => b.v - a.v)[0];
   };
+  const wins = rows.filter(r => /^(Hazai győzelem|Vendéggyőzelem)/.test(r.name) && r.st === 'megfelel').sort((a, b) => b.v - a.v);
+  const resTip = wins[0] && wins[0].v >= 55 ? wins[0] : rows.filter(r => r.res && r.st === 'megfelel' && !/^Döntetlen/.test(r.name)).sort((a, b) => (b.v - b.min) - (a.v - a.min))[0];
   const pickOf = names => rows.filter(r => names.includes(r.name) && r.st === 'megfelel').sort((a, b) => (b.v - b.min) - (a.v - a.min))[0];
-  return { p, lh, la, cells, rows, tip: best(false), teamTip: best(true), ggTip: pickOf(['BTTS igen', 'BTTS nem']), ouTip: pickOf(['Több mint 2,5 gól', 'Kevesebb mint 2,5 gól']), n, nh: hs[0].length, na: as[0].length };
+  return { p, lh, la, cells, rows, tip: best(false), teamTip: best(true), resTip, ggTip: pickOf(['BTTS igen', 'BTTS nem']), ouTip: pickOf(['Több mint 2,5 gól', 'Kevesebb mint 2,5 gól']), n, nh: hs[0].length, na: as[0].length };
 }
 
 const cache = {};
@@ -631,10 +639,11 @@ const tn = (n, hn, an) => n.replace(/^Hazai/, hn).replace(/^Vendég/, an);
 const goalsStage = e => gsP[e.id] ||= (async () => {
   const x = E[e.id] ||= {}, r = x.r = await analyze(e);
   const hn = side(e, 'home').team.displayName, an = side(e, 'away').team.displayName;
-  if (r.m?.tip) x.main = { txt: r.m.tip.name, v: r.m.tip.v, f: r.m.tip.f };
-  if (r.m?.teamTip) x.team = { txt: tn(r.m.teamTip.name, hn, an), v: r.m.teamTip.v, f: r.m.teamTip.f };
-  if (r.m?.ggTip) { const g = r.m.ggTip, yes = g.name === 'BTTS igen'; x.gg = { txt: yes ? 'GG' : 'NG', full: yes ? 'GG – mindkét csapat szerez gólt' : 'NG – nem szerez mindkét csapat gólt', v: g.v, f: g.f }; }
-  if (r.m?.ouTip) { const g = r.m.ouTip; x.ou = { txt: /^Több/.test(g.name) ? 'Over' : 'Under', full: g.name, v: g.v, f: g.f }; }
+  if (r.m?.tip) x.main = { txt: r.m.tip.name, short: shG(r.m.tip.name), v: r.m.tip.v, f: r.m.tip.f };
+  if (r.m?.resTip) { const t = r.m.resTip; x.res = { txt: t.name, short: RESS[t.name] || t.name, full: RESF(t.name, hn, an), v: t.v, f: t.f }; }
+  if (r.m?.teamTip) x.team = { txt: tn(r.m.teamTip.name, hn, an), short: shT(r.m.teamTip.name), v: r.m.teamTip.v, f: r.m.teamTip.f };
+  if (r.m?.ggTip) { const g = r.m.ggTip, yes = g.name === 'BTTS igen'; x.gg = { txt: yes ? 'GG' : 'NG', short: yes ? 'GG' : 'NG', full: yes ? 'GG – mindkét csapat szerez gólt' : 'NG – nem szerez mindkét csapat gólt', v: g.v, f: g.f }; }
+  if (r.m?.ouTip) { const g = r.m.ouTip; x.ou = { txt: /^Több/.test(g.name) ? 'Over' : 'Under', short: shG(g.name), full: g.name, v: g.v, f: g.f }; }
   x.ready = true; return x;
 })().catch(err => { delete gsP[e.id]; throw err; });
 
@@ -643,8 +652,8 @@ async function ccFor(e) {
   if (x.cc) return x.cc;
   const rn = await getRef(e, x.r.slug);
   x.cc = await cardsCorners(e, x.r, x.refName || rn);
-  x.cards = x.cc.yTip ? { txt: x.cc.yTip.txt, v: x.cc.yTip.v, line: x.cc.yTip.line, dir: x.cc.yTip.dir } : null;
-  x.corners = x.cc.cornerTip ? { txt: 'Több mint 7,5 szöglet', val: x.cc.C } : null;
+  x.cards = x.cc.yTip ? { txt: x.cc.yTip.txt, short: `Lap ${x.cc.yTip.dir === 'over' ? 'Over' : 'Under'} ${fl(x.cc.yTip.line)}`, v: x.cc.yTip.v, line: x.cc.yTip.line, dir: x.cc.yTip.dir } : null;
+  x.corners = x.cc.cornerTip ? { txt: 'Több mint 7,5 szöglet', short: 'Szöglet Over 7,5', val: x.cc.C } : null;
   return x.cc;
 }
 async function settle(e) {
@@ -656,7 +665,7 @@ async function settle(e) {
   if (isNaN(c.me.y) && isNaN(c.me.w)) return;
   x.fin = { cards: pts(c.me) + pts(c.op), corners: c.me.w + c.op.w, y: c.me.y + c.op.y, r: (c.me.r || 0) + (c.op.r || 0), cnt: { [hid]: { y: c.me.y || 0, r: c.me.r || 0 }, [aid]: { y: c.op.y || 0, r: c.op.r || 0 } } };
   const v = judge(e, x), o = {};
-  KINDS.forEach(([k]) => { if (x[k]) o[k] = { txt: x[k].txt, full: x[k].full, v: x[k].v, ok: v[k] }; });
+  KINDS.forEach(([k]) => { if (x[k]) o[k] = { txt: x[k].txt, short: x[k].short, full: x[k].full, v: x[k].v, ok: v[k] }; });
   if (Object.values(o).every(z => z.ok !== undefined)) { store.set('res.' + e.id, JSON.stringify(o)); delete savedC[e.id]; }
 }
 const evaluate = e => evP[e.id] ||= (async () => {
@@ -729,7 +738,8 @@ async function detail(el) {
       const big = fit.find(z => z.i + z.j >= 4 && !pk.includes(z)); if (big && m.lh + m.la >= 2.9) pk = [...pk.slice(0, 3), big];
       const two = pk.map(z => `${z.i}–${z.j} (${pc(z.p * 100)})`).join(', ');
       const gg = m.ggTip, ou = m.ouTip, pv = n => m.rows.find(z => z.name === n).v;
-      const extra = `<div class="vs-2"><div class="vs-tip${gg ? '' : ' no'}"><b>GG / NG FŐTIPP: ${gg ? (gg.name === 'BTTS igen' ? 'GG, mindkét csapat szerez gólt' : 'NG, nem szerez mindkét csapat gólt') + ', ' + gg.v + '%' : 'Nincs ajánlott tipp'}<span data-res="gg"></span></b>GG esélye: ${pv('BTTS igen')}%</div>
+      const rs = m.resTip, resBox = `<div class="vs-tip${rs ? '' : ' no'}"><b>EREDMÉNY FŐTIPP: ${rs ? RESF(rs.name, hn, an) + ', ' + rs.v + '%' : 'Nincs ajánlott tipp'}<span data-res="res"></span></b>Esély: ${hn} ${pv('Hazai győzelem (1)')}%, döntetlen ${pv('Döntetlen (X)')}%, ${an} ${pv('Vendéggyőzelem (2)')}%</div>`;
+      const extra = resBox + `<div class="vs-2"><div class="vs-tip${gg ? '' : ' no'}"><b>GG / NG FŐTIPP: ${gg ? (gg.name === 'BTTS igen' ? 'GG, mindkét csapat szerez gólt' : 'NG, nem szerez mindkét csapat gólt') + ', ' + gg.v + '%' : 'Nincs ajánlott tipp'}<span data-res="gg"></span></b>GG esélye: ${pv('BTTS igen')}%</div>
       <div class="vs-tip${ou ? '' : ' no'}"><b>2,5 GÓL FŐTIPP: ${ou ? ou.name + ', ' + ou.v + '%' : 'Nincs ajánlott tipp'}<span data-res="ou"></span></b>Több mint 2,5 gól esélye: ${pv('Több mint 2,5 gól')}%</div></div>`;
       goal = `<div class="vs-tip${m.tip ? '' : ' no'}"><b>FŐTIPP: ${m.tip ? `${m.tip.name}, ${m.tip.v}%` : 'Nincs ajánlott tipp'}<span data-res="main"></span></b>Legvalószínűbb eredmények: ${two}</div>${extra}
       <div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>

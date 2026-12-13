@@ -15,21 +15,31 @@ let offset = 0, view = 'all', list = [], req = 0, prompt = '';
 fetch('/assets/viking-prompt.txt').then(r => r.ok ? r.text() : '').then(t => prompt = t).catch(() => { });
 
 document.head.insertAdjacentHTML('beforeend', `<style>
-.vs .vs-card{background:#071a29;border:1px solid #16395a;border-radius:10px;overflow:hidden;margin:6px 0;box-shadow:0 6px 16px rgba(0,0,0,.35)}
-.vs-card h2{margin:0;padding:11px 14px;background:#0b2a44;font-size:.9rem;color:#dbeafe;text-transform:capitalize}
-.vs .vs-card details{border-top:1px solid #12314c;border-bottom:0}
-.vs .vs-card summary{display:grid;grid-template-columns:60px 1fr 28px;gap:4px 10px;padding:10px 14px}
-.vs-t{grid-row:span 2;align-self:center;text-align:center;color:var(--mu);font-size:.84rem}
-.vs-n{display:flex;align-items:center;gap:9px}.vs-n img{width:18px;height:18px}
-.vs-s{text-align:right;font-weight:700}.live{color:#ff3b5c;font-weight:700}
-.vs-red{width:9px;height:13px;background:#e11d48;border-radius:2px}
-.vs .vs-card .vs-d{margin:0;border-radius:0;background:#0a2033}
-.vs-d table{width:100%;border-collapse:collapse;font-size:.8rem}.vs-d td,.vs-d th{padding:5px 4px;border-bottom:1px solid #16395a;text-align:left}
-.vs .vs-card>summary{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:#0b2a44;font-size:.82rem;font-weight:700;color:#dbeafe;text-transform:capitalize}.vs-card>summary small{color:var(--mu)}
-.vs-x{overflow-x:auto}.vs-rt{grid-column:2/-1;color:#ff3b5c;font-size:.76rem}
-.vs .vs-card details.goal>summary{animation:vsg 1s infinite}@keyframes vsg{50%{background:#b4112f}}
-@media (prefers-reduced-motion:reduce){.vs .vs-card details.goal>summary{animation:none;background:#7a0f24}}
-.W{color:#22c55e}.L{color:#ff4d5e}.D{color:#f59e0b}.vs-tip{border:1px solid var(--gold);border-radius:12px;padding:12px;margin-top:14px}
+#vs{--card:rgba(11,24,42,.92);--line:rgba(148,190,235,.12);--soft:#8ea6c4;--acc:#5cc8ff;max-width:760px;font-variant-numeric:tabular-nums}
+#vs h1{font-size:2rem;margin:0}#vs h3{font-size:.86rem;margin:18px 0 8px;color:#dce9f8}
+#vs .vs-bar{display:flex;gap:6px;margin:12px 0}#vs .vs-bar button{flex:1;min-width:0;padding:9px 4px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--soft);font:600 .84rem Inter,sans-serif;cursor:pointer}
+#vs .vs-bar button[aria-pressed=true]{background:#fff;border-color:#fff;color:#07121f}
+#vs input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px;color:#eef5ff;font:inherit}
+#vs .vs-card{margin:10px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+#vs .vs-card>summary{display:flex;justify-content:space-between;padding:11px 14px;font-weight:700;font-size:.84rem;text-transform:capitalize;cursor:pointer;background:rgba(148,190,235,.07)}
+#vs .vs-card>summary small{color:var(--soft)}#vs details{border:0}
+#vs .vs-card details{border-top:1px solid var(--line)}
+#vs .vs-card details>summary{display:grid;grid-template-columns:48px 1fr 24px;gap:5px 12px;padding:12px 14px;cursor:pointer;list-style:none;font-size:.92rem}
+#vs .vs-card details>summary:hover,#vs .vs-card details[open]>summary{background:rgba(92,200,255,.07)}
+#vs .vs-t{grid-row:span 2;align-self:center;text-align:center;font-size:.8rem;color:var(--soft);border-right:1px solid var(--line);padding-right:8px}
+#vs .vs-n{display:flex;align-items:center;gap:10px;min-width:0}#vs .vs-n img{width:18px;height:18px}
+#vs .vs-s{text-align:right;font-weight:800}#vs .live{color:#ff4766;font-weight:700}.vs-red{width:8px;height:12px;background:#e11d48;border-radius:2px}
+.vs-rt{grid-column:2/-1;color:#ff4766;font-size:.75rem}
+#vs .vs-badge{grid-column:2/-1;justify-self:end;font-size:.7rem;font-weight:700;color:#07121f;background:var(--acc);border-radius:99px;padding:2px 10px}
+#vs details.goal>summary{animation:vsg 1s infinite}@keyframes vsg{50%{background:#a01230}}@media(prefers-reduced-motion:reduce){#vs details.goal>summary{animation:none;background:#6d0d22}}
+#vs .vs-d{padding:14px;background:rgba(3,10,20,.6)}
+.vs-head{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center;font-weight:700;font-size:.9rem}.vs-head img{width:48px;height:48px;display:block;margin:0 auto 6px}.vs-head strong{font-size:1.8rem}
+#vs .vs-tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:14px 0}#vs .vs-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 0;color:var(--soft);font:700 .84rem Inter,sans-serif;cursor:pointer}#vs .vs-tabs button[aria-selected=true]{color:#fff;border-color:var(--acc)}
+.vs-xg{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;color:var(--soft);font-size:.8rem}.vs-xg div,.vs-tip{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card)}.vs-xg strong{display:block;font-size:2rem;color:var(--acc)}
+.vs-tip{border-color:var(--acc);margin:12px 0}.vs-tip b{display:block;font-size:1.05rem;margin-bottom:4px}
+.vs-m{display:grid;grid-template-columns:1fr 46px;gap:2px 10px;padding:7px 0;font-size:.84rem}.vs-m b{text-align:right}.vs-m i{grid-column:1/-1;height:4px;border-radius:4px;background:var(--line)}.vs-m u{display:block;height:4px;border-radius:4px;background:#557299}.vs-m.ok u{background:#34d399}.vs-m.ok b{color:#34d399}
+.vs-l{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;font-size:.84rem}.vs-l p{display:flex;justify-content:space-between;gap:8px;margin:0;padding:7px 0;border-bottom:1px solid var(--line)}
+.W{color:#22c55e}.L{color:#ff4d5e}.D{color:#f59e0b}
 </style>`);
 
 root.innerHTML = `<h1>VikingStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint.</p>
@@ -58,7 +68,7 @@ async function load(quiet) {
       if (status(e).type.state !== 'pre' && n > prev[e.id]) flash[e.id] = Date.now() + 60000;
       prev[e.id] = n;
     });
-    draw();
+    draw(); scan();
   } catch { if (id === req && !quiet) out.innerHTML = '<p>Az adatok most nem tölthetők be. Próbáld újra később.</p>'; }
 }
 
@@ -69,7 +79,7 @@ const label = e => {
   return `<span class="live">${t.name === 'STATUS_HALFTIME' ? 'Félidő' : esc(s.displayClock)}</span>`;
 };
 
-const opened = new Set(), seen = new Set(), prev = {}, flash = {}, ctx = {};
+const tips = {}, done_ = {}, opened = new Set(), seen = new Set(), prev = {}, flash = {}, ctx = {};
 const MAIN = /english premier league|spanish laliga|italian serie a|german bundesliga|french ligue 1|hungarian nb|uefa champions league|uefa europa league/i;
 const MAINS = ['eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'hun.1', 'uefa.champions', 'uefa.europa'];
 function matchRow(e) {
@@ -79,7 +89,7 @@ function matchRow(e) {
     return `<span class="vs-n">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="" loading="lazy">` : ''}<span>${c.winner ? `<b>${esc(c.team.displayName)}</b>` : esc(c.team.displayName)}</span>${red ? '<i class="vs-red" title="Piros lap"></i>' : ''}</span><span class="vs-s${st === 'in' ? ' live' : ''}">${st === 'pre' ? '-' : goals(c)}</span>`;
   };
   const reds = (e.competitions[0].details || []).filter(x => x.redCard).map(x => `Piros lap: ${x.athletesInvolved?.[0]?.displayName || (side(e, 'home').team.id === x.team?.id ? side(e, 'home') : side(e, 'away')).team.displayName} ${x.clock?.displayValue || ''}`);
-  return `<details data-id="${esc(e.id)}"${flash[e.id] > Date.now() ? ' class="goal"' : ''}><summary><span class="vs-t">${label(e)}</span>${row(side(e, 'home'))}${row(side(e, 'away'))}${reds.length ? `<span class="vs-rt">${esc(reds.join(', '))}</span>` : ''}</summary><div class="vs-d">Elemzés készül…</div></details>`;
+  return `<details data-id="${esc(e.id)}"${flash[e.id] > Date.now() ? ' class="goal"' : ''}><summary><span class="vs-t">${label(e)}</span>${row(side(e, 'home'))}${row(side(e, 'away'))}${reds.length ? `<span class="vs-rt">${esc(reds.join(', '))}</span>` : ''}${tips[e.id] ? '<span class="vs-badge">Teljes elemzés elérhető</span>' : ''}</summary><div class="vs-d">Elemzés készül…</div></details>`;
 }
 
 function draw() {
@@ -104,7 +114,7 @@ const games = (events, id, before) => events.filter(e => status(e).type.complete
     const cs = e.competitions[0].competitors, me = cs.find(c => String(c.team.id) === String(id));
     if (!me) return [];
     const op = cs.find(c => c !== me);
-    return [{ date: e.date, home: me.homeAway === 'home', op: op.team.displayName, gf: goals(me), ga: goals(op) }];
+    return [{ id: e.id, date: e.date, home: me.homeAway === 'home', op: op.team.displayName, gf: goals(me), ga: goals(op) }];
   });
 
 // a prompt 7. és 10. szakasza
@@ -161,49 +171,69 @@ async function leagueEvents(slug, ids) {
   return Object.values(found);
 }
 const pc = v => Math.round(v) + '%';
+// egy meccs gólelemzése (gyorsítótárazva)
+const analyze = e => done_[e.id] ||= (async () => {
+  const cs = [side(e, 'home'), side(e, 'away')];
+  const sch = await Promise.all(cs.map(c => schedule('all', c.team.id)));
+  const slug = e.slug || sch[0].find(x => String(x.league?.id) === e.lid)?.league?.slug;
+  if (!slug) return {};
+  const all = await leagueEvents(slug, cs.map(c => String(c.team.id)));
+  const done = all.filter(x => status(x).type.completed && x.date < e.date);
+  const [H, A] = cs.map(c => games(all, c.team.id, e.date));
+  if (done.length < 20 || H.length < 5 || A.length < 5) return { slug, H, A };
+  const avg = w => done.reduce((t, x) => t + goals(side(x, w)), 0) / done.length;
+  const m = model(H, A, avg('home'), avg('away'));
+  if (m.tip) tips[e.id] = true;
+  return { slug, H, A, m };
+})().catch(x => { delete done_[e.id]; throw x; });
+
+let scanning = false;
+async function scan() {
+  if (scanning) return; scanning = true;
+  for (const e of list.filter(e => status(e).type.state === 'pre' && MAINS.includes(e.slug)).slice(0, 40)) {
+    if (done_[e.id]) continue;
+    try { await analyze(e); if (tips[e.id]) draw(); } catch { }
+  }
+  scanning = false;
+}
+
 async function detail(el) {
   const e = list.find(x => x.id === el.dataset.id), box = el.querySelector('.vs-d');
   const h = side(e, 'home'), a = side(e, 'away'), hn = esc(h.team.displayName), an = esc(a.team.displayName);
   try {
-    const sch = await Promise.all([h, a].map(c => schedule('all', c.team.id)));
-    const [rh, ra] = [h, a].map((c, i) => games(sch[i], c.team.id, e.date));
-    let recent = '';
-    const slug = e.slug || sch[0].find(x => String(x.league?.id) === e.lid)?.league?.slug;
-    let body = '<p>Nincs elég bajnoki adat, ezért nem számítható esély és nincs ajánlott tipp.</p>';
-    if (slug) {
-      const all = await leagueEvents(slug, [String(h.team.id), String(a.team.id)]);
-      const done = all.filter(x => status(x).type.completed && x.date < e.date);
-      const avg = s => done.reduce((t, x) => t + goals(side(x, s)), 0) / done.length;
-      const H = games(all, h.team.id, e.date), A = games(all, a.team.id, e.date);
-      recent = `<div class="vs-l">${five(hn + ': utolsó hazai bajnokik', H.filter(x => x.home))}${five(an + ': utolsó idegenbeli bajnokik', A.filter(x => !x.home))}</div>`;
-      ctx[e.id] = { slug, H, A };
-      if (done.length >= 20 && H.length >= 5 && A.length >= 5) {
-        const LH = avg('home'), LV = avg('away'), m = model(H, A, LH, LV);
-        const score = c => `${hn} ${c.i}–${c.j} ${an}: ${pc(c.p * 100)}`;
-        const two = m.cells.filter(c => !m.tip || m.tip.f(c.i, c.j)).slice(0, 2);
-        const why = m.tip
-          ? [`A(z) ${m.tip.name} modellesélye ${pc(m.tip.mp)}, tapasztalati aránya ${pc(m.tip.ep)}.`, `A minta ${m.nh} hazai és ${m.na} idegenbeli bajnoki meccs.`, 'A kezdőcsapatok és a hiányzók nem ellenőrzöttek, ez kockázat.']
-          : [`Egyik piac sem teljesíti egyszerre a küszöböt és a közepes bizonyosságot.`, `A minta ${m.nh} hazai és ${m.na} idegenbeli meccs, a kezdőcsapatok és hiányzók nem ellenőrzöttek.`, 'Ilyen adatokból tippet erőltetni megalapozatlan lenne.'];
-        const rest = g => g[0] ? Math.floor((new Date(e.date) - new Date(g[0].date)) / 864e5) + ' nap' : 'nem elérhető';
-        body = `<p class="small">Adatlefedettség: 60% (6/10). Liga-átlag ${done.length} meccsből: hazai ${LH.toFixed(2)}, vendég ${LV.toFixed(2)}. Pihenő: ${rest(rh)} / ${rest(ra)}.</p>
-        <div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>
-        <p class="small">HT ${m.p.HT.toFixed(2)}, HV ${m.p.HV.toFixed(2)}, VT ${m.p.VT.toFixed(2)}, VV ${m.p.VV.toFixed(2)}, összes ${(m.lh + m.la).toFixed(2)}. Hiányzói korrekció nem alkalmazva.</p>
-        <div class="vs-x"><table><tr><th>Piac</th><th>Esély</th><th>Modell</th><th>Tapaszt.</th><th>Küszöb</th><th>Státusz</th></tr>${m.rows.map(r => `<tr><td>${r.name}</td><td><b>${r.v}%</b> ±${r.low ? 12 : 7}</td><td>${pc(r.mp)}</td><td>${pc(r.ep)}</td><td>${r.min ? r.min + '%' : '–'}</td><td>${r.st}</td></tr>`).join('')}</table></div>
-        <p class="small">Legvalószínűbb eredmények: ${m.cells.slice(0, 5).map(c => `${c.i}–${c.j} (${pc(c.p * 100)})`).join(', ')}, minden más együtt ${pc(100 - m.cells.slice(0, 5).reduce((s, c) => s + c.p * 100, 0))}. Odds: nem ellenőrizhető.</p>
-        <div class="vs-tip"><b>FŐTIPP: ${m.tip ? `${m.tip.name}, ${m.tip.v}%, közepes bizonyosság` : 'Nincs ajánlott tipp.'}</b><br>${two.map(score).join('<br>')}<p class="small">${why.join(' ')}</p></div>`;
-      }
+    const r = await analyze(e), m = r.m;
+    const logo = c => c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : '';
+    const head = `<div class="vs-head"><div>${logo(h)}${hn}</div><strong>${status(e).type.state === 'pre' ? hm(e.date) : goals(h) + ' : ' + goals(a)}</strong><div>${logo(a)}${an}</div></div>`;
+    let goal = '<p>Nincs elég bajnoki adat az esélyek számításához.</p>';
+    if (m) {
+      const two = m.cells.filter(c => !m.tip || m.tip.f(c.i, c.j)).slice(0, 2).map(c => `${c.i}–${c.j} (${pc(c.p * 100)})`).join(', ');
+      goal = `<div class="vs-tip"><b>FŐTIPP: ${m.tip ? `${m.tip.name}, ${m.tip.v}%` : 'Nincs ajánlott tipp'}</b>Legvalószínűbb eredmények: ${two}</div>
+      <div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>
+      <h3>Esélyek</h3>${m.rows.map(x => `<div class="vs-m${x.st === 'megfelel' ? ' ok' : ''}"><span>${x.name}</span><b>${x.v}%</b><i><u style="width:${x.v}%"></u></i></div>`).join('')}
+      <p class="small">A zöld sorok érik el a küszöböt. Minta: ${m.nh} hazai és ${m.na} idegenbeli meccs. Statisztikai becslés, nem garancia.</p>`;
     }
+    const form = r.H ? `<div class="vs-l">${five(hn + ' otthon', r.H.filter(x => x.home))}${five(an + ' idegenben', r.A.filter(x => !x.home))}</div>` : '<p>Nincs adat.</p>';
     el.dataset.done = 1;
-    box.innerHTML = `${prompt ? '<button type="button" class="btn ghost sm" data-copy>Teljes elemzés promptjának másolása</button>' : ''}${recent}<h3>Gólelemzés</h3>${body}${ctx[e.id] ? '<div><button type="button" class="btn sm" data-cc>Büntetőlap és szöglet elemzése</button></div>' : ''}`;
+    box.innerHTML = `${head}<div class="vs-tabs" role="tablist">${[['g', 'Gólok'], ['f', 'Forma'], ['c', 'Lap és szöglet']].map(([k, n], i) => `<button type="button" data-tab="${k}" aria-selected="${!i}">${n}</button>`).join('')}</div>
+    <div data-p="g">${goal}${prompt ? '<button type="button" class="btn ghost sm" data-copy>Elemző prompt másolása</button>' : ''}</div><div data-p="f" hidden>${form}</div>
+    <div data-p="c" hidden><p class="small"><label>Játékvezető lapátlaga, ha ismered: <input data-ref type="number" min="0" max="12" step="0.1" inputmode="decimal"></label></p><div data-cards></div></div>`;
   } catch (x) { box.textContent = `Az elemzés adatai most nem tölthetők be (hiba: ${x.message}). Zárd be, és nyisd ki újra.`; }
+}
+
+async function showCards(el) {
+  const e = list.find(x => x.id === el.dataset.id), out_ = el.querySelector('[data-cards]');
+  out_.innerHTML = '<p class="small">Meccsstatisztikák letöltése…</p>';
+  try { out_.innerHTML = await cardsCorners(e, await analyze(e), Number(el.querySelector('[data-ref]').value) || 0); if (tips[e.id] && !el.querySelector('.vs-badge')) el.querySelector('summary').insertAdjacentHTML('beforeend', '<span class="vs-badge">Teljes elemzés elérhető</span>'); }
+  catch (x) { out_.innerHTML = `<p>Nem sikerült (${esc(x.message)}).</p>`; }
 }
 
 root.onclick = async ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.hasAttribute('data-cc')) {
-    b.disabled = true; b.textContent = 'Elemzés készül…';
-    const e = list.find(x => x.id === b.closest('details[data-id]').dataset.id);
-    try { b.parentElement.innerHTML = await cardsCorners(e, ctx[e.id]); } catch (x) { b.disabled = false; b.textContent = `Nem sikerült (${x.message}), próbáld újra`; }
+  if (b.dataset.tab) {
+    const el = b.closest('details[data-id]');
+    el.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', t === b));
+    el.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.tab);
+    if (b.dataset.tab === 'c' && !el.querySelector('[data-cards]').innerHTML) showCards(el);
   } else if (b.hasAttribute('data-copy')) {
     const e = list.find(x => x.id === b.closest('details[data-id]').dataset.id);
     const v = { HAZAI_CSAPAT: side(e, 'home').team.displayName, VENDEG_CSAPAT: side(e, 'away').team.displayName, BAJNOKSAG: e.lg, DATUM_IDO: `${day(e.date)} ${hm(e.date)}`, FELHASZNALOI_ODDS: 'nincs megadva', RENDSZER_ADATOK: 'nincs' };
@@ -212,6 +242,7 @@ root.onclick = async ev => {
   else if (b.dataset.v) { view = b.dataset.v; press(); draw(); }
 };
 q.oninput = draw;
+root.onchange = ev => { if (ev.target.hasAttribute('data-ref')) showCards(ev.target.closest('details[data-id]')); };
 setInterval(() => { if (!document.hidden && !offset) load(true); }, 30000);
 load();
 
@@ -220,81 +251,38 @@ function five(title, games) {
   return `<div><h3>${title}</h3>${m.map(x => { const r = x.gf > x.ga ? ['W', 'GY'] : x.gf < x.ga ? ['L', 'V'] : ['D', 'D']; return `<p><span>${day(x.date).slice(5)} ${esc(x.op)}</span><b class="${r[0]}">${r[1]} ${x.gf}:${x.ga}</b></p>`; }).join('') || '<p>Nincs adat.</p>'}<p><span>Rúgott / kapott (${m.length} meccs)</span><b>${sum('gf')} / ${sum('ga')}</b></p></div>`;
 }
 
-// lap- és szögletelemzés: a bajnokság meccsnapjainak eredményjelzőiből
-async function cardsCorners(e, { slug, H, A }) {
-  const us = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replaceAll('-', '');
-  const dates = [...new Set([...H, ...A].map(x => us(x.date)))], found = {};
-  for (let i = 0; i < dates.length; i += 6) (await Promise.all(dates.slice(i, i + 6).map(d => get(`${slug}/scoreboard?dates=${d}`)))).forEach(r => (r.events || []).forEach(x => found[x.id] = x));
-  const all = Object.values(found).filter(x => status(x).type.completed && x.date < e.date).sort((a, b) => b.date.localeCompare(a.date));
-  const corner = c => { const v = c.statistics?.find(t => t.name === 'wonCorners')?.displayValue; return v == null ? NaN : Number(v); };
-  const card = (x, id) => (x.competitions[0].details || []).filter(d => !id || d.team?.id === id).reduce((t, d) => t + (d.redCard ? 2 : d.yellowCard ? 1 : 0), 0);
-  const rows = (id, home) => all.flatMap(x => {
-    const me = x.competitions[0].competitors.find(c => c.team.id === id);
-    if (!me) return [];
-    const op = x.competitions[0].competitors.find(c => c !== me);
-    return [{ home: me.homeAway === 'home', split: me.homeAway === home, won: corner(me), lost: corner(op), tot: corner(me) + corner(op), own: card(x, id), cards: card(x) }];
-  });
-  const h = rows(side(e, 'home').team.id, 'home'), a = rows(side(e, 'away').team.id, 'away');
-  const avg = (m, k) => { const v = m.map(x => x[k]).filter(n => !isNaN(n)); return v.length ? v.reduce((t, n) => t + n, 0) / v.length : NaN; };
-  const hs = h.filter(x => x.split), as = a.filter(x => x.split), f = n => isNaN(n) ? 'nem elérhető' : n.toFixed(1);
-  const none = 'A pontos adat nem elérhető';
-  // lapok
-  let cards = `<p>${none}. NO BET.</p>`;
-  const withCards = all.filter(x => x.competitions[0].details?.length);
-  if (withCards.length >= 20 && hs.length >= 5 && as.length >= 5) {
-    const league = withCards.reduce((t, x) => t + card(x), 0) / withCards.length;
-    const E = Math.min(avg(hs, 'own') + avg(as, 'own'), league + 1.5);
-    const hit = m => { const l = m.slice(0, 8); return [l.filter(x => x.cards > 2.5).length, l.length]; };
-    const x = hit(h), y = hit(a), ok = E - 1 >= 2.5 && x[0] / x[1] >= .6 && y[0] / y[1] >= .6;
-    cards = `<p>Lapátlag: hazai otthon ${f(avg(hs, 'own'))}, vendég idegenben ${f(avg(as, 'own'))}, liga ${f(league)} (${withCards.length} meccs). Várható lapszám: <b>${f(E)}</b>. 2,5 felett: ${x[0]}/${x[1]} és ${y[0]}/${y[1]}.</p><div class="vs-tip"><b>BÜNTETŐLAP FŐTIPP: ${ok ? 'Over 2.5 (alacsonyabb magabiztosság)' : 'NO BET'}</b></div><p class="small">A játékvezető átlaga, az egymás elleni lapok és a tét-kategória nem elérhető, ezért Under és magasabb vonal nem adható.</p>`;
-  }
-  // szöglet
-  let corners = `<p>${none}. NO BET.</p>`;
-  const cm = all.filter(x => !isNaN(x.competitions[0].competitors.reduce((t, c) => t + corner(c), 0)));
-  const need = [avg(hs, 'won'), avg(hs, 'lost'), avg(as, 'won'), avg(as, 'lost'), avg(h.slice(0, 5), 'tot'), avg(a.slice(0, 5), 'tot')];
-  if (cm.length >= 20 && hs.length >= 4 && as.length >= 4 && !need.some(isNaN)) {
-    const league = cm.reduce((t, x) => t + x.competitions[0].competitors.reduce((n, c) => n + corner(c), 0), 0) / cm.length;
-    const [hw, hl, aw, al, h5, a5] = need, per = league / 2;
-    const model = (hw + al) / 2 + (aw + hl) / 2;
-    const [kind, adj] = hw > per && aw > per ? ['B) nyitott', .5] : hw < per && aw < per ? ['D) zárt', -1] : ['C) normál', 0];
-    const E = .7 * model + .3 * (h5 + a5) / 2 + adj;
-    corners = `<p>Hazai otthon: ${f(hw)} kiharcolt / ${f(hl)} kapott. Vendég idegenben: ${f(aw)} / ${f(al)}. Utolsó 5 összes: ${f(h5)} és ${f(a5)}. Liga: ${f(league)} (${cm.length} meccs). Dinamika: ${kind}. Várható szöglet: <b>${f(E)}</b>.</p><div class="vs-tip"><b>SZÖGLET FŐTIPP: ${E - 1.5 >= 7.5 ? 'Over 7.5' : 'NO BET'}</b></div><p class="small">Odds és egymás elleni szögletek nem elérhetők, ezért Under tipp nem adható.</p>`;
-  }
-  return `<h3>Büntetőlap</h3>${cards}<h3>Szöglet</h3>${corners}`;
+// lap- és szögletelemzés: a két csapat utolsó bajnoki meccseinek jegyzőkönyvéből
+const sums = {};
+const summary = (slug, id) => sums[id] ||= get(`${slug}/summary?event=${id}`).catch(x => { delete sums[id]; throw x; });
+async function cardsCorners(e, { slug, H, A }, ref) {
+  if (!slug) return '<p>A pontos adat nem elérhető. NO BET.</p>';
+  const ids = [side(e, 'home'), side(e, 'away')].map(c => String(c.team.id));
+  const referee = (await summary(slug, e.id).catch(() => ({}))).gameInfo?.officials?.[0]?.displayName;
+  const rows = await Promise.all([[H, true], [A, false]].map(async ([g, home], i) => {
+    const res = await Promise.allSettled(g.slice(0, 10).map(async x => {
+      const t = (await summary(slug, x.id)).boxscore?.teams || [];
+      const val = (mine, k) => { const v = t.find(y => (String(y.team.id) === ids[i]) === mine)?.statistics?.find(z => z.name === k)?.displayValue; return v == null ? NaN : Number(v); };
+      const c = mine => val(mine, 'yellowCards') + 2 * val(mine, 'redCards');
+      return { split: x.home === home, own: c(true), cards: c(true) + c(false), won: val(true, 'wonCorners'), lost: val(false, 'wonCorners') };
+    }));
+    return res.flatMap(r => r.value ? [r.value] : []);
+  }));
+  const avg = (m, k) => { const v = m.map(x => x[k]).filter(n => !isNaN(n)); return v.length >= 3 ? v.reduce((t, n) => t + n, 0) / v.length : NaN; };
+  const f = n => isNaN(n) ? 'nem elérhető' : n.toFixed(1);
+  const [h, a] = rows, hs = h.filter(x => x.split), as = a.filter(x => x.split), both = [...h, ...a];
+  const line = (name, x, y) => `<div class="vs-xg"><div><strong>${f(x)}</strong>${name}, hazai otthon</div><div><strong>${f(y)}</strong>${name}, vendég idegenben</div></div>`;
+  const own = [avg(hs, 'own'), avg(as, 'own')];
+  let E = Math.min(own[0] + own[1], avg(both, 'cards') + 1.5);
+  if (ref) E = .5 * ref + .5 * (own[0] + own[1]);
+  const hit = m => { const v = m.filter(x => !isNaN(x.cards)).slice(0, 8); return v.length >= 5 && v.filter(x => x.cards > 2.5).length / v.length >= .6; };
+  const cardTip = E >= 3.5 && hit(h) && hit(a);
+  const w = [avg(hs, 'won'), avg(as, 'won')];
+  const model_ = (w[0] + avg(hs, 'lost') + w[1] + avg(as, 'lost')) / 2;
+  const half = (avg(both, 'won') + avg(both, 'lost')) / 2;
+  const adj = w[0] > half && w[1] > half ? .5 : w[0] < half && w[1] < half ? -1 : 0;
+  const C = .7 * model_ + .3 * (avg(h.slice(0, 5), 'won') + avg(h.slice(0, 5), 'lost') + avg(a.slice(0, 5), 'won') + avg(a.slice(0, 5), 'lost')) / 2 + adj;
+  const cornerTip = C - 1.5 >= 7.5;
+  if (cardTip || cornerTip) tips[e.id] = true;
+  const tip = (title, ok, pick, val) => `<div class="vs-tip"><b>${title}: ${isNaN(val) ? 'NO BET, nincs adat' : ok ? pick : 'NO BET'}</b>Várható darabszám: ${f(val)}</div>`;
+  return `<p class="small">Játékvezető: ${esc(referee || 'még nem elérhető')}</p><h3>Büntetőlapok</h3>${line('lap', ...own)}${tip('LAP FŐTIPP', cardTip, 'Over 2.5', E)}<h3>Szögletek</h3>${line('kiharcolt', ...w)}${tip('SZÖGLET FŐTIPP', cornerTip, 'Over 7.5', C)}<p class="small">${h.length + a.length} bajnoki meccs alapján, a viszonyítási átlag is ezekből készült, nem a teljes ligából.</p>`;
 }
-
-// üveghatású megjelenés
-document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap"><style>
-#vs{--glass:linear-gradient(160deg,rgba(148,197,255,.14),rgba(20,44,78,.42) 38%,rgba(6,16,32,.66));--edge:rgba(170,215,255,.2);--num:'Barlow Condensed',Sora,sans-serif;font-family:Manrope,Inter,sans-serif}
-#vs h1{font:800 clamp(2.6rem,9vw,4rem)/1 var(--num);letter-spacing:.01em;margin:0 0 4px;background:linear-gradient(180deg,#fff 35%,#7fc8f8 70%,#d8efff);-webkit-background-clip:text;background-clip:text;color:transparent}
-#vs h3{font:700 1.2rem var(--num);color:#e6f4ff;margin:14px 0 6px}
-#vs .vs-bar{display:flex;flex-wrap:nowrap;gap:4px;padding:5px;margin:10px 0;border-radius:16px;background:var(--glass);border:1px solid var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 28px rgba(0,0,0,.35)}
-#vs .vs-bar button{flex:1;min-width:0;border:0;background:transparent;border-radius:12px;padding:10px 4px;font:700 .86rem Manrope,sans-serif;color:#b9d3ee;transition:background .2s,color .2s,transform .1s}
-#vs .vs-bar button:hover{background:rgba(148,197,255,.12);color:#fff}
-#vs button:active{transform:scale(.97)}
-#vs .vs-bar button[aria-pressed=true]{color:#03182b;background:linear-gradient(180deg,#e4f5ff,#8fd3fb 48%,#4fb3ee 52%,#7ccaf7);box-shadow:inset 0 1px 0 #fff,0 6px 18px rgba(79,179,238,.45)}
-#vs button:focus-visible,#vs summary:focus-visible,#vs input:focus-visible{outline:2px solid #9fdcff;outline-offset:2px}
-#vs input{background:var(--glass);border:1px solid var(--edge);border-radius:14px;padding:13px 16px;box-shadow:inset 0 2px 8px rgba(0,0,0,.35);color:#eef7ff}
-#vs .vs-card{background:var(--glass);border:1px solid var(--edge);border-radius:18px;margin:10px 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 16px 36px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%)}
-html.lite #vs .vs-card{-webkit-backdrop-filter:none;backdrop-filter:none}
-#vs .vs-card>summary{align-items:center;padding:12px 16px;font:700 1.12rem var(--num);letter-spacing:.02em;color:#fff;background:linear-gradient(180deg,rgba(190,225,255,.2),rgba(90,160,230,.08) 50%,rgba(10,30,55,.25) 51%,rgba(60,130,200,.12))}
-#vs .vs-card>summary small{min-width:28px;text-align:center;padding:1px 8px;border-radius:99px;background:rgba(159,220,255,.16);border:1px solid var(--edge);color:#d9f0ff;font:700 .78rem Manrope,sans-serif}
-#vs .vs-card details{border-top:1px solid rgba(170,215,255,.11)}
-#vs .vs-card details>summary{position:relative;overflow:hidden;padding:13px 16px;font-weight:600}
-#vs .vs-card details>summary::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.13),transparent);pointer-events:none;transition:left .5s}
-#vs .vs-card details>summary:hover::after{left:120%}
-#vs .vs-card details[open]>summary{background:rgba(127,200,248,.1)}
-#vs .vs-t{font:700 1rem var(--num);color:#9fc3e4;border-right:1px solid var(--edge);padding-right:8px}
-#vs .vs-n{min-width:0}#vs .vs-n img{width:22px;height:22px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
-#vs .vs-s{font:800 1.3rem/1.1 var(--num)}
-#vs .vs-card .vs-d{background:rgba(3,11,24,.55);padding:16px;box-shadow:inset 0 10px 20px -12px #000}
-#vs .vs-xg{gap:10px}#vs .vs-xg>div,#vs .vs-l>div,#vs .vs-tip{background:var(--glass);border:1px solid var(--edge);border-radius:14px;padding:12px 14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
-#vs .vs-xg>div{flex:1}#vs .vs-xg strong{font:800 3rem/1 var(--num);color:#bfe6ff;text-shadow:0 0 22px rgba(108,196,245,.55)}
-#vs .vs-l p{padding:7px 0;border-bottom:1px solid rgba(170,215,255,.1)}
-#vs .vs-l b{white-space:nowrap;padding:0 9px;border-radius:7px;font:700 1rem var(--num)}
-#vs b.W{background:rgba(34,197,94,.17)}#vs b.L{background:rgba(255,77,94,.17)}#vs b.D{background:rgba(245,158,11,.17)}
-#vs .vs-x{border:1px solid var(--edge);border-radius:12px;margin:10px 0}#vs th{background:rgba(148,197,255,.13);color:#dff1ff}#vs td,#vs th{padding:8px}#vs tr:nth-child(even) td{background:rgba(148,197,255,.05)}
-#vs .vs-tip{border-color:rgba(159,220,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 26px rgba(79,179,238,.25)}#vs .vs-tip>b{font:800 1.3rem var(--num);color:#fff}
-#vs .btn{margin:10px 0;padding:11px 18px;border-radius:12px!important;font:700 .86rem Manrope,sans-serif;background:linear-gradient(180deg,#e4f5ff,#8fd3fb 48%,#4fb3ee 52%,#7ccaf7)!important;color:#03182b!important;border:0!important;box-shadow:inset 0 1px 0 #fff,0 8px 20px rgba(79,179,238,.35)!important}
-@media (prefers-reduced-motion:reduce){#vs *,#vs *::after{transition:none!important}}
-</style>`);

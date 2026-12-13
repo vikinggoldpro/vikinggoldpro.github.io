@@ -199,7 +199,7 @@ function chipsHtml(e) {
   const v = judge(e, x);
   const it = KINDS.filter(([k]) => x[k]).map(([k, n]) => {
     const ok = v[k], cl = ok === true ? 'ok' : ok === false ? 'no' : 'nu';
-    return `<span class="vs-ck ${cl}" title="${esc(`${n}: ${x[k].txt}${x[k].v ? ` (${x[k].v}%)` : ''}`)}"><i></i>${n}</span>`;
+    return `<span class="vs-ck ${cl}" title="${esc(`${n}: ${x[k].txt}${x[k].v ? ` (${x[k].v}%)` : ''}`)}"><i></i>${n}: ${esc(x[k].txt)}</span>`;
   });
   return it.length ? `<span class="vs-bd">${it.join('')}</span>` : '';
 }
@@ -569,7 +569,7 @@ async function cardsCorners(e, r, refName) {
   let Ey = (yel[0] + yel[1]) / 2 + (tots[0] + tots[1]) / 4;
   if (!isNaN(Ey)) { if (!isNaN(auto)) Ey = .5 * auto + .5 * Ey; else if (lg) Ey = .8 * Ey + .2 * lg.avg; }
   const known = [...hs5, ...as5].map(x => x.tot).filter(n => !isNaN(n));
-  const cand = [], LINES = [3.5, 4.5, 5.5];
+  const cand = [], LINES = [2.5, 3.5, 4.5, 5.5];
   if (!isNaN(Ey)) LINES.forEach(L => {
     const po = poisOver(Ey, L), ho = known.length >= 6 ? known.filter(n => n > L).length / known.length : NaN;
     [['over', po, ho, 'Több mint'], ['under', 1 - po, 1 - ho, 'Kevesebb mint']].forEach(([dir, pm, he, nm]) => {
@@ -577,7 +577,9 @@ async function cardsCorners(e, r, refName) {
       cand.push({ dir, line: L, v, name: `${nm} ${fl(L)} sárga lap`, txt: `${nm} ${fl(L)} sárga lap`, gap: !isNaN(he) && Math.abs(pm - he) > .25 });
     });
   });
-  const yTip = known.length >= 6 ? cand.filter(c => !c.gap && c.v >= 62).sort((x, y) => y.v - x.v)[0] || null : null;
+  const okC = cand.filter(c => !c.gap && c.v >= 62);
+  const bestO = okC.filter(c => c.dir === 'over').sort((x, y) => y.line - x.line)[0], bestU = okC.filter(c => c.dir === 'under').sort((x, y) => x.line - y.line)[0];
+  const yTip = known.length >= 6 ? [bestO, bestU].filter(Boolean).sort((x, y) => y.v - x.v)[0] || null : null;
 
   // szöglet (változatlan modell)
   const w = [avg(hs, 'won'), avg(as, 'won')];
@@ -593,8 +595,8 @@ async function cardsCorners(e, r, refName) {
     <h3>Sárga lapok</h3>${line('sárga lap / meccs (utolsó 5)', ...yel)}
     <div class="vs-2"><div><small class="small">${hn}, utolsó 5 hazai meccsén kapott sárga</small>${chips(hs5, 'y', 3)}<small class="small">${hitTxt(hs5, 'y', [1.5, 2.5, 3.5])}</small></div>
     <div><small class="small">${an}, utolsó 5 vendég meccsén kapott sárga</small>${chips(as5, 'y', 3)}<small class="small">${hitTxt(as5, 'y', [1.5, 2.5, 3.5])}</small></div></div>
-    <div class="vs-2"><div><small class="small">${hn} hazai meccsei, mindkét csapat sárgái együtt</small>${chips(hs5, 'tot', 5)}<small class="small">${hitTxt(hs5, 'tot', [3.5, 4.5, 5.5])}</small></div>
-    <div><small class="small">${an} vendég meccsei, mindkét csapat sárgái együtt</small>${chips(as5, 'tot', 5)}<small class="small">${hitTxt(as5, 'tot', [3.5, 4.5, 5.5])}</small></div></div>
+    <div class="vs-2"><div><small class="small">${hn} hazai meccsei, mindkét csapat sárgái együtt</small>${chips(hs5, 'tot', 5)}<small class="small">${hitTxt(hs5, 'tot', [2.5, 3.5, 4.5, 5.5])}</small></div>
+    <div><small class="small">${an} vendég meccsei, mindkét csapat sárgái együtt</small>${chips(as5, 'tot', 5)}<small class="small">${hitTxt(as5, 'tot', [2.5, 3.5, 4.5, 5.5])}</small></div></div>
     ${yTipHtml}
     ${cand.length ? `<h3>Sárga lap over / under</h3>${cand.map(c => bar(c.name, c.v, !c.gap && c.v >= 62)).join('')}` : ''}
     <h3>Szögletek</h3>${line('kiharcolt szöglet', ...w)}${tip('SZÖGLET FŐTIPP', 'corners', cornerTip, 'Több mint 7,5 szöglet', C, 'szöglet')}
@@ -653,10 +655,10 @@ async function scan() {
   try {
     do {
       again = false;
-      const rank = e => { const s = status(e).type.state; return (SCANS.indexOf(e.slug) < MAINS.length ? 0 : 10) + (s === 'in' ? 0 : s === 'post' ? 1 : 2); };
-      const todo = list.filter(e => SCANS.includes(e.slug) && !evP[e.id] && !(isFinal(e) && saved(e.id))).sort((a, b) => rank(a) - rank(b)).slice(0, 50);
+      const rank = e => { const s = status(e).type.state, k = SCANS.indexOf(e.slug); return (k < 0 ? 20 : k < MAINS.length ? 0 : 10) + (s === 'post' ? 0 : s === 'in' ? 1 : 2); };
+      const todo = list.filter(e => e.slug && !evP[e.id] && !(isFinal(e) && saved(e.id))).sort((a, b) => rank(a) - rank(b)).slice(0, 150);
       let i = 0;
-      await Promise.all([0, 1].map(async () => { while (i < todo.length) { try { await evaluate(todo[i++]); } catch { } } }));
+      await Promise.all([0, 1, 2, 3].map(async () => { while (i < todo.length) { try { await evaluate(todo[i++]); } catch { } } }));
       for (const e of list) {
         const x = E[e.id]; if (!x?.ready) continue;
         if (isFinal(e) && !x.fin && (x.finN || 0) < 4 && Date.now() - (x.finT || 0) > 6e4) { await settle(e).catch(() => { }); patch(); }

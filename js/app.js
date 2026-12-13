@@ -1159,6 +1159,7 @@ function membersPage() {
   const fdt = t => t ? new Date(t).toLocaleString('hu-HU', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
   const ini = u => esc((u.name || '?').replace(/^[_.\-]+/, '').charAt(0).toUpperCase());
   const rank = u => isAdminName(u.name) ? '<span class="pill v">Admin · Tippadó</span>' : u.disabled ? '<span class="pill r">Letiltva</span>' : u.vip ? '<span class="pill vip">★ VIP tag</span>' : '<span class="pill g">Tag</span>';
+  const stTag = u => u.stats ? ' <span class="pill v">VikingStats</span>' : '';
   const av = u => `<div class="mm-av">${picOf(u) ? `<img src="${picOf(u)}" alt="">` : ini(u)}${online(u) ? '<i title="Online"></i>' : ''}</div>`;
   const seen = u => online(u) ? '<span class="okk"><b>Online most</b></span>' : lastOf(u) ? esc(fdt(lastOf(u))) : 'Még nincs adat';
   const err = x => toast('Nem sikerült: ' + (x.code || x.message), 'err');
@@ -1175,6 +1176,7 @@ function membersPage() {
 
   /* műveletek */
   const A = {
+    st: async id => { const u = U(id); try { await updateDoc(doc(db, 'users', id), { stats: !u.stats }); toast(u.stats ? 'A VikingStats rang elvéve.' : u.name + ' megkapta a VikingStats rangot.'); } catch (x) { err(x); } },
     dc: async id => {
       const u = U(id); if (!u) return;
       if (u.discord) { if (!confirm('Leválasztod ' + u.name + ' Discord fiókját (' + u.discord.name + ')?')) return; try { await updateDoc(doc(db, 'users', id), { discord: null }); toast('A Discord leválasztva.'); } catch (x) { err(x); } return; }
@@ -1226,7 +1228,7 @@ function membersPage() {
       <div class="mm-hd"><button class="mm-x" type="button" id="mmX" aria-label="Bezárás">✕</button>${av(u)}<div><h2>${esc(u.name || '?')}</h2>${rank(u)}</div></div>
       <div class="mm-bd">
         <div class="mm-kv"><span>E-mail</span><span>${esc(mails[u.id] || '–')}</span></div>
-        <div class="mm-kv"><span>Rang</span><span>${rank(u)}</span></div>
+        <div class="mm-kv"><span>Rang</span><span>${rank(u)}${stTag(u)}</span></div>
         <div class="mm-kv"><span>Regisztrált</span><span>${esc(fdt(u.created))}</span></div>
         <div class="mm-kv"><span>Utoljára aktív</span><span>${seen(u)}</span></div>
         <div class="mm-kv"><span>Discord</span><span>${d ? `<b>${esc(d.name)}</b>${d.id ? ' <span class="small">(' + esc(d.id) + ')</span>' : ''} <span class="okk">✔ összekapcsolva</span>` : 'Nincs összekapcsolva'}</span></div>
@@ -1236,7 +1238,7 @@ function membersPage() {
         <button class="btn ghost" data-a="dc">${d ? 'Discord leválasztása' : 'Discord összekapcsolása'}</button>
         ${picOf(u) ? '<button class="btn ghost" data-a="pic">Profilkép levétele</button>' : ''}
         <button class="btn ghost" data-a="rs">Jelszó-mail</button>
-        ${adm ? '' : `<button class="btn ghost" data-a="vip">${u.vip ? 'VIP elvétel' : '★ VIP adás'}</button><button class="btn ghost" data-a="nm">Név módosítása</button><button class="btn ghost" data-a="dis">${u.disabled ? 'Feloldás' : 'Letiltás'}</button><button class="btn danger" data-a="rm">Törlés</button>`}
+        ${adm ? '' : `<button class="btn ghost" data-a="vip">${u.vip ? 'VIP elvétel' : '★ VIP adás'}</button><button class="btn ghost" data-a="st">${u.stats ? 'VikingStats elvétel' : 'VikingStats adás'}</button><button class="btn ghost" data-a="nm">Név módosítása</button><button class="btn ghost" data-a="dis">${u.disabled ? 'Feloldás' : 'Letiltás'}</button><button class="btn danger" data-a="rm">Törlés</button>`}
       </div></div>`;
     $('#mmX').onclick = closeModal;
     s.querySelectorAll('[data-a]').forEach(b => b.onclick = () => A[b.dataset.a](u.id));
@@ -1384,6 +1386,14 @@ function legalModal(L, ver, again) {
 }
 
 /* ---------- indítás ---------- */
+/* VikingStats: csak admin vagy VikingStats rangú tag */
+function statsPage() {
+  const ok = isAdmin() || (user && profile && profile.stats && !profile.disabled && user.emailVerified);
+  if (!ok) { $('#main').innerHTML = infoView('🔒', 'VikingStats zárolva', 'Ehhez VikingStats rang kell. A rangot az admin adja.'); return; }
+  window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin() };
+  vgImp('/js/vikingstats.js').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
+}
+
 async function start(u) {
   user = u; profile = null; adminFlag = false;
   if (u) {
@@ -1399,6 +1409,7 @@ async function start(u) {
   else if (page === 'home') homePage();
   else if (page === 'settings') settingsPage();
   else if (page === 'members') membersPage();
+  else if (page === 'vikingstats') statsPage();
   else if (page === 'legal') legalPage();
   else if (page === 'updates' || page === 'chat') loadCommunity();
   if (user && profile && !profile.disabled && (user.emailVerified || isAdmin())) {

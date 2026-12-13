@@ -69,3 +69,43 @@
     if (blockCombo || devtools) { e.preventDefault(); e.stopPropagation(); return false; }
   }, true);
 })();
+
+/* ===== Animált háttér: úszó fények és összekapcsolódó pontok (kép nélkül) ===== */
+(function () {
+  var c = document.createElement('canvas'), x = c.getContext('2d');
+  if (!x) return;
+  c.id = 'vganim'; c.setAttribute('aria-hidden', 'true');
+  c.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;pointer-events:none';
+  document.body.prepend(c);
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches, w, h, pts = [];
+  var glows = [['56,189,248', .22, 0], ['99,102,241', .2, 2.1], ['45,212,191', .13, 4.2]];
+  function size() {
+    var r = Math.min(devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight; c.width = w * r; c.height = h * r; x.setTransform(r, 0, 0, r, 0, 0);
+    var n = Math.min(90, Math.round(w * h / 16000));
+    pts = [];
+    for (var i = 0; i < n; i++) pts.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .35, vy: (Math.random() - .5) * .35 });
+  }
+  function draw(t) {
+    x.clearRect(0, 0, w, h);
+    glows.forEach(function (g) {
+      var a = t / 9000 + g[2], px = w * (.5 + .38 * Math.cos(a)), py = h * (.45 + .35 * Math.sin(a * 1.3)), R = Math.max(w, h) * .45;
+      var gr = x.createRadialGradient(px, py, 0, px, py, R);
+      gr.addColorStop(0, 'rgba(' + g[0] + ',' + g[1] + ')'); gr.addColorStop(1, 'rgba(' + g[0] + ',0)');
+      x.fillStyle = gr; x.fillRect(0, 0, w, h);
+    });
+    x.fillStyle = 'rgba(169,220,250,.7)';
+    pts.forEach(function (p, i) {
+      p.x = (p.x + p.vx + w) % w; p.y = (p.y + p.vy + h) % h;
+      x.beginPath(); x.arc(p.x, p.y, 1.6, 0, 7); x.fill();
+      for (var j = i + 1; j < pts.length; j++) {
+        var q = pts[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d < 130) { x.strokeStyle = 'rgba(108,196,245,' + (.22 * (1 - d / 130)) + ')'; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }
+      }
+    });
+  }
+  function loop(t) { draw(t); requestAnimationFrame(loop); }
+  addEventListener('resize', function () { size(); if (still) draw(0); });
+  size();
+  if (still) draw(0); else requestAnimationFrame(loop);
+})();

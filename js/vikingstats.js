@@ -107,7 +107,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 @media(prefers-reduced-motion:reduce){.vs-pl,.vs-pl .ring,.vs-pl .nm,.vs-ball,.vs-pitch .grass{animation:none}.vs-pitch .ln{animation:none;stroke-dashoffset:0}}
 .vs-an{width:100%;margin:12px 0;padding:12px;border:0;border-radius:12px;background:var(--gld);color:#07121f;font:800 .95rem Inter,sans-serif;cursor:pointer}
 .vs-ev{display:grid;grid-template-columns:48px 22px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.84rem}.vs-ev i{font-style:normal}.vs-ev small{display:block;color:var(--soft)}
-#vsm{width:min(720px,100% - 20px);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:#07121f;color:#eef5ff;padding:16px}#vsm::backdrop{background:rgba(0,0,0,.75)}
+#vsm{position:fixed;inset:0;margin:auto;height:fit-content;box-sizing:border-box;width:min(720px,100% - 20px);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:#07121f;color:#eef5ff;padding:16px}#vsm::backdrop{background:rgba(0,0,0,.75)}
 #vsm>[data-x]{display:block;margin-left:auto;background:none;border:1px solid var(--line);color:#eef5ff;border-radius:8px;padding:6px 14px;cursor:pointer}
 .vs-adm{display:grid;gap:8px;margin-bottom:12px}.vs-adm button{padding:10px;border:0;border-radius:10px;background:#fff;color:#07121f;font-weight:700;cursor:pointer}
 </style>`);
@@ -536,9 +536,9 @@ async function openAnalysis(id) {
     const goal = m ? `${tipBox('FŐTIPP', x.main)}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none;
     const team = m ? tipBox('CSAPATGÓL FŐTIPP', x.team) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none;
     const form = r.H ? `<div class="vs-l">${five(hn + ' otthon', r.H.filter(z => z.home))}${five(an + ' idegenben', r.A.filter(z => !z.home))}</div>` : none;
-    const tabs = [['g', 'Gólok'], ['t', 'Csapatgól'], ['c', 'Lapok és szögletek'], ['f', 'Forma'], ['k', 'Kezdő 11']];
+    const tabs = [['g', 'Gólok'], ['t', 'Csapatgól'], ['c', 'Lapok és szögletek'], ['f', 'Forma']];
     dlg.innerHTML = `<button type="button" data-x>Bezárás</button><h3>${hn} – ${an}</h3><div class="vs-tabs" role="tablist">${tabs.map(([k, n], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!i}">${n}</button>`).join('')}</div>
-      <div data-p="g">${goal}</div><div data-p="t" hidden>${team}</div><div data-p="c" hidden><div data-cards></div></div><div data-p="f" hidden>${form}</div><div data-p="k" hidden></div>`;
+      <div data-p="g">${goal}</div><div data-p="t" hidden>${team}</div><div data-p="c" hidden><div data-cards></div></div><div data-p="f" hidden>${form}</div>`;
   } catch (z) { dlg.innerHTML = `<button type="button" data-x>Bezárás</button><p>Nem sikerült betölteni (${esc(z.message)}).</p>`; }
 }
 
@@ -603,7 +603,6 @@ root.onclick = async ev => {
     el.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', t === b));
     el.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.tab);
     if (b.dataset.tab === 'c') showCards(el);
-    if (b.dataset.tab === 'k') showLineup(el);
   } else if (b.dataset.d) { offset = +b.dataset.d; load(); }
   else if (b.dataset.v) { view = b.dataset.v; press(); draw(true); }
 };

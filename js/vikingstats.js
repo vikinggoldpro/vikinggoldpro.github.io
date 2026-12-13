@@ -209,7 +209,7 @@ async function detail(el) {
       const two = m.cells.filter(c => !m.tip || m.tip.f(c.i, c.j)).slice(0, 2).map(c => `${c.i}–${c.j} (${pc(c.p * 100)})`).join(', ');
       goal = `<div class="vs-tip"><b>FŐTIPP: ${m.tip ? `${m.tip.name}, ${m.tip.v}%` : 'Nincs ajánlott tipp'}</b>Legvalószínűbb eredmények: ${two}</div>
       <div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>
-      <h3>Esélyek</h3>${m.rows.map(x => `<div class="vs-m${x.st === 'megfelel' ? ' ok' : ''}"><span>${x.name}</span><b>${x.v}%</b><i><u style="width:${x.v}%"></u></i></div>`).join('')}
+      <h3>Fontos adatok</h3>${keyStats(hn, an, r.H.filter(x => x.home), r.A.filter(x => !x.home))}<h3>Esélyek</h3>${m.rows.filter(x => x.min).map(x => `<div class="vs-m${x.st === 'megfelel' ? ' ok' : ''}"><span>${x.name}</span><b>${x.v}%</b><i><u style="width:${x.v}%"></u></i></div>`).join('')}
       <p class="small">A zöld sorok érik el a küszöböt. Minta: ${m.nh} hazai és ${m.na} idegenbeli meccs. Statisztikai becslés, nem garancia.</p>`;
     }
     const form = r.H ? `<div class="vs-l">${five(hn + ' otthon', r.H.filter(x => x.home))}${five(an + ' idegenben', r.A.filter(x => !x.home))}</div>` : '<p>Nincs adat.</p>';
@@ -285,4 +285,12 @@ async function cardsCorners(e, { slug, H, A }, ref) {
   if (cardTip || cornerTip) tips[e.id] = true;
   const tip = (title, ok, pick, val) => `<div class="vs-tip"><b>${title}: ${isNaN(val) ? 'NO BET, nincs adat' : ok ? pick : 'NO BET'}</b>Várható darabszám: ${f(val)}</div>`;
   return `<p class="small">Játékvezető: ${esc(referee || 'még nem elérhető')}</p><h3>Büntetőlapok</h3>${line('lap', ...own)}${tip('LAP FŐTIPP', cardTip, 'Over 2.5', E)}<h3>Szögletek</h3>${line('kiharcolt', ...w)}${tip('SZÖGLET FŐTIPP', cornerTip, 'Over 7.5', C)}<p class="small">${h.length + a.length} bajnoki meccs alapján, a viszonyítási átlag is ezekből készült, nem a teljes ligából.</p>`;
+}
+
+function keyStats(hn, an, h, a) {
+  const share = (m, f) => m.length ? Math.round(m.filter(f).length / m.length * 100) + '%' : '–';
+  const avg = (m, k) => m.length ? (m.reduce((t, x) => t + x[k], 0) / m.length).toFixed(2) : '–';
+  const rows = [['Lőtt gól / meccs', m => avg(m, 'gf')], ['Kapott gól / meccs', m => avg(m, 'ga')], ['Győzelem', m => share(m, x => x.gf > x.ga)],
+    ['2,5 gól felett', m => share(m, x => x.gf + x.ga > 2)], ['Mindkét csapat gólt szerzett', m => share(m, x => x.gf && x.ga)], ['Kapott gól nélkül', m => share(m, x => !x.ga)]];
+  return `<table style="width:100%;border-collapse:collapse;font-size:.84rem;text-align:center"><tr><th style="padding:6px 0">${hn}<br><small>otthon, ${h.length} meccs</small></th><th></th><th>${an}<br><small>idegenben, ${a.length} meccs</small></th></tr>${rows.map(([n, f]) => `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 0"><b>${f(h)}</b></td><td style="color:var(--soft)">${n}</td><td><b>${f(a)}</b></td></tr>`).join('')}</table>`;
 }

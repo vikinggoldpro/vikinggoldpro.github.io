@@ -116,6 +116,33 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #vsm .vs-tabs{margin:10px 0 0;border:0}.vsm-body{padding:14px 16px 20px;min-height:260px}
 .vs-st{padding:10px 0}.vs-st p{display:grid;grid-template-columns:56px 1fr 56px;margin:0 0 6px;text-align:center;font-size:.82rem;color:var(--soft)}.vs-st p b{color:#fff;font-size:.95rem}.vs-st p b:first-child{text-align:left}.vs-st p b:last-child{text-align:right}
 .vs-st div{display:flex;gap:4px;height:6px}.vs-st i{flex:1;display:flex;border-radius:6px;overflow:hidden;background:var(--line)}.vs-st i:first-child{justify-content:flex-end}.vs-st u{display:block;background:#5cc8ff}.vs-st i+i u{background:#f0b429}
+.vs #vs,#vs{--card:linear-gradient(160deg,#112440,#0a172a)}
+#vs h1{font:800 2.3rem Sora,Inter,sans-serif;letter-spacing:-.03em;background:linear-gradient(95deg,#fff 35%,#f0b429);-webkit-background-clip:text;background-clip:text;color:transparent}
+#vs h3{font:700 .95rem Sora,Inter,sans-serif;text-align:center;margin:22px 0 10px}
+#vs .vs-bar{padding:4px;gap:4px;border:1px solid var(--line);border-radius:14px;background:rgba(6,16,32,.85)}
+#vs .vs-bar button{border:0;background:none}#vs .vs-bar button[aria-pressed=true]{background:linear-gradient(135deg,#ffd166,#f0a500);color:#171000;box-shadow:0 4px 16px rgba(240,180,41,.35)}
+#vs input{border-radius:14px;padding:13px 16px}#vs input:focus-visible,#vs button:focus-visible{outline:2px solid #5cc8ff;outline-offset:2px}
+#vs .vs-top{border-color:rgba(240,180,41,.55);border-radius:20px}#vs .vs-tt{border-radius:14px;padding:12px 14px;transition:border-color .2s}#vs .vs-tt:hover{border-color:var(--gld)}
+#vs .vs-card{border-radius:18px;margin:14px 0}#vs .vs-card>summary{padding:14px 16px;font:700 .86rem Sora,Inter,sans-serif;border-left:3px solid var(--gld)}
+#vs .vs-card>summary small{background:rgba(255,255,255,.08);border-radius:99px;padding:2px 10px}
+#vs .vs-card details>summary{padding:14px 16px;row-gap:8px}#vs .vs-n img{width:22px;height:22px;object-fit:contain}#vs .vs-s{font:800 1.05rem Sora,Inter,sans-serif}
+#vs .vs-d{padding:12px}.vs-hd{border-radius:18px;padding:16px;background:radial-gradient(circle at 0 0,rgba(92,200,255,.22),transparent 55%),radial-gradient(circle at 100% 0,rgba(240,180,41,.2),transparent 55%),#0b192e}
+.vs-head strong{padding:4px 14px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line);white-space:nowrap}
+.vs-an{padding:14px;border-radius:14px;background:linear-gradient(135deg,#ffd166,#f0a500);box-shadow:0 8px 24px rgba(240,180,41,.3)}
+.vs-ev{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;gap:8px;padding:4px 0;border:0}
+.vs-ev>b{grid-column:2;grid-row:1;text-align:center;font-size:.74rem;padding:4px 0;border-radius:99px;background:#132a47}
+.vs-ev>div{grid-row:1;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.vs-ev.h>div{grid-column:1;text-align:right;border-right:3px solid #5cc8ff}.vs-ev.a>div{grid-column:3;border-left:3px solid #f0b429}
+.vs-ev.n>div{grid-column:1/-1;grid-row:2;text-align:center;border-color:rgba(183,148,246,.5)}
+#vsm .vs-tabs{gap:6px;padding-bottom:12px}#vsm .vs-tabs button{border:1px solid var(--line);border-radius:99px;padding:8px 14px}#vsm .vs-tabs button[aria-selected=true]{background:#fff;border-color:#fff;color:#07121f}
+.vs-tip,.vs-tip.no{display:flex;align-items:center;gap:14px;padding:14px;border-radius:16px;border:1px solid var(--line)}
+.vs-tip:not(.no){border-color:rgba(240,180,41,.45)}.vs-tip small{display:block;font-size:.72rem;font-weight:700;color:var(--gld)}.vs-tip b{font:800 1.05rem Sora,Inter,sans-serif;margin:2px 0}.vs-tip em{display:block;font-style:normal;font-size:.76rem;color:var(--soft)}
+.vs-ring{flex:0 0 62px;height:62px;display:grid;place-items:center;border-radius:50%;background:conic-gradient(#f0b429 calc(var(--v)*1%),rgba(148,190,235,.14) 0)}
+.vs-ring>span{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:#0b192e;font:800 .9rem Sora,Inter,sans-serif}
+.vs-sc{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}.vs-sc div{padding:14px 8px;border-radius:16px;border:1px solid var(--line);background:radial-gradient(circle at 50% 0,rgba(92,200,255,.22),transparent 70%),#0b192e}
+.vs-sc div:first-child{border-color:var(--gld)}.vs-sc strong{display:block;font:800 2.2rem Sora,Inter,sans-serif}.vs-sc span{font-size:.82rem;font-weight:700;color:var(--gld)}
+.vs-l>div{padding:4px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.vs-st i{height:8px}.vs-st{padding:12px 0}
 </style>`);
 
 root.innerHTML = `<h1>VikingStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p>
@@ -610,7 +637,7 @@ async function loadStory(el, e) {
       else continue;
       const per = k.period?.number || 1;
       if (goal && per < 5) sc[String(k.team?.id) === hid ? 0 : 1]++;
-      ev.push({ per, at: k.clock?.value || 0, min: k.clock?.displayValue || '', ic, txt: goal && per < 5 ? `${txt} (${sc[0]}–${sc[1]})` : txt,
+      ev.push({ s: String(k.team?.id) === hid ? 'h' : 'a', per, at: k.clock?.value || 0, min: k.clock?.displayValue || '', ic, txt: goal && per < 5 ? `${txt} (${sc[0]}–${sc[1]})` : txt,
         who: ic === '🔁' && who[1] ? `be: ${who[0]}, le: ${who[1]}` : who[0] || '', team: k.team?.displayName || '' });
     }
     for (const c of sm.commentary || []) {
@@ -621,7 +648,7 @@ async function loadStory(el, e) {
     }
     ev.sort((a, b) => a.per - b.per || a.at - b.at);
     const pers = [...new Set([1, ...(ev.some(x => x.per > 1) || st === 'post' ? [2] : []), ...ev.map(x => x.per)])].sort();
-    const html = pers.map(p => `<h3>${PER[p] || p}</h3>${ev.filter(x => x.per === p).map(x => `<div class="vs-ev"><b>${esc(x.min)}</b><i>${x.ic}</i><div><strong>${x.txt}</strong> ${esc(x.who)}<small>${esc(x.team)}</small></div></div>`).join('') || '<p class="small">Nincs rögzített esemény.</p>'}`).join('');
+    const html = pers.map(p => `<h3>${PER[p] || p}</h3>${ev.filter(x => x.per === p).map(x => `<div class="vs-ev ${x.s || 'n'}"><b>${esc(x.min)}</b><div><i>${x.ic}</i> <strong>${x.txt}</strong> ${esc(x.who)}<small>${esc(x.team)}</small></div></div>`).join('') || '<p class="small">Nincs rögzített esemény.</p>'}`).join('');
     if (box._h !== html) box.innerHTML = box._h = html;
     el.dataset.story = st;
   } catch { box.innerHTML = '<p class="small">A meccstörténet most nem tölthető be.</p>'; }
@@ -647,7 +674,9 @@ async function detail(el) {
   el.querySelector('.vs-d').innerHTML = `${headHtml(e)}<button type="button" class="vs-an" data-an="${esc(e.id)}">Elemzés</button><div data-story><p class="small">Betöltés…</p></div>`;
   loadStory(el, e);
 }
-const tipBox = (title, t, why) => `<div class="vs-tip${t ? '' : ' no'}"><b>${title}: ${t ? `${esc(t.txt)}, ${t.v}%` : 'Nincs tipp'}</b>${why || ''}</div>`;
+const tipBox = (title, t, why) => `<div class="vs-tip${t ? '' : ' no'}"><span class="vs-ring" style="--v:${t ? t.v : 0}"><span>${t ? t.v + '%' : '–'}</span></span><div><small>${title}</small><b>${t ? esc(t.txt) : 'Nincs tipp'}</b>${why ? `<em>${why}</em>` : ''}</div></div>`;
+// a két legvalószínűbb végeredmény, a főtippel összhangban
+const scoreBox = m => `<h3>Várható végeredmény</h3><div class="vs-sc">${m.cells.filter(z => !m.tip || m.tip.f(z.i, z.j)).slice(0, 2).map(z => `<div><strong>${z.i}–${z.j}</strong><span>${(z.p * 100).toFixed(1).replace('.', ',')}%</span></div>`).join('')}</div>`;
 const dlg = document.createElement('dialog'); dlg.id = 'vsm'; root.append(dlg);
 dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };   // háttérre kattintva bezárul
 const X = '<button type="button" data-x aria-label="Bezárás">✕</button>';
@@ -683,7 +712,7 @@ async function openAnalysis(id) {
     const body = {
       s: '<p class="small">Statisztika betöltése…</p>',
       f: r.H ? `<div class="vs-l">${five(hn + ' otthon', r.H.filter(z => z.home))}${five(an + ' idegenben', r.A.filter(z => !z.home))}</div>` : none,
-      g: m ? `${tipBox('FŐTIPP', x.main)}${tipBox('KOMBI TIPP', x.combo)}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
+      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main)}${tipBox('KOMBI TIPP', x.combo)}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
       t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
       c: '<div data-cards></div>', k: ''
     };

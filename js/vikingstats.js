@@ -785,9 +785,9 @@ async function openAnalysis(id) {
       f: r.H || r.HX ? formTab(hn, an, r) : none,
       g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
       t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team, '', verdict(e, x.team)) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
-      c: '<div data-cards></div>', k: ''
+      l: '<div data-lt><p class="small">Tabella betöltése…</p></div>', c: '<div data-cards></div>', k: ''
     };
-    const tabs = [...(status(e).type.state === 'pre' ? [] : [['s', 'Statisztika']]), ['f', 'Forma'], ['g', 'Gólok'], ['t', 'Csapatgól'], ['c', 'Lapok és szögletek'], ['k', 'Kezdő 11']];
+    const tabs = [...(status(e).type.state === 'pre' ? [] : [['s', 'Statisztika']]), ['f', 'Forma'], ...(r.slug ? [['l', 'Tabella']] : []), ['g', 'Gólok'], ['t', 'Csapatgól'], ['c', 'Lapok és szögletek'], ['k', 'Kezdő 11']];
     const team = w => { const t = side(e, w).team; return `<div>${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.displayName)}</div>`; };
     dlg.innerHTML = `<div class="vsm-top"><div class="vsm-lg"><span>${esc(e.lg)}</span>${X}</div>
       <div class="vs-head">${team('home')}<strong data-sc></strong>${team('away')}</div><div class="vsm-min" data-min></div>
@@ -832,6 +832,31 @@ function keyStats(hn, an, h, a) {
     ['2,5 gól felett', m => share(m, x => x.gf + x.ga > 2)], ['Mindkét csapat gólt szerzett', m => share(m, x => x.gf && x.ga)], ['Kapott gól nélkül', m => share(m, x => !x.ga)]]);
 }
 
+// ---------- tabella (ESPN standings) ----------
+const standP = {};
+const standings = slug => standP[slug] ||= get('standings', `https://site.api.espn.com/apis/v2/sports/soccer/${slug}/`).catch(x => { delete standP[slug]; throw x; });
+async function showTable(el) {
+  const e = byId[el.dataset.id], box = el.querySelector('[data-lt]'), slug = E[e.id]?.r?.slug;
+  if (!box) return;
+  if (!slug) { box.innerHTML = '<p>Ehhez a mérkőzéshez nincs tabella.</p>'; return; }
+  try {
+    const d = await standings(slug), ids = [String(side(e, 'home').team.id), String(side(e, 'away').team.id)];
+    const groups = (d.children?.length ? d.children : [d]).map(g => ({ name: d.children?.length ? g.name : '', en: g.standings?.entries || [] })).filter(g => g.en.length);
+    const mine = groups.filter(g => g.en.some(x => ids.includes(String(x.team?.id))));
+    const show = mine.length ? mine : groups.length === 1 ? groups : [];
+    if (!show.length) { box.innerHTML = '<p>Ehhez a sorozathoz nincs tabella.</p>'; return; }
+    const sv = (x, n) => { const v = x.stats?.find(z => z.name === n)?.value; return v == null || isNaN(v) ? '' : v; };
+    const bg = id => id === ids[0] ? 'rgba(92,200,255,.2)' : id === ids[1] ? 'rgba(240,180,41,.2)' : 'transparent';
+    const th = 'padding:6px 4px;color:var(--soft);font-weight:600';
+    box.innerHTML = show.map(g => {
+      const rows = [...g.en].sort((a, b) => (sv(a, 'rank') || 99) - (sv(b, 'rank') || 99));
+      return `${g.name ? `<h3>${esc(g.name)}</h3>` : ''}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;text-align:center"><tr><th style="${th}">#</th><th style="${th};text-align:left">Csapat</th><th style="${th}">M</th><th style="${th}">GY</th><th style="${th}">D</th><th style="${th}">V</th><th style="${th}">Gól</th><th style="${th}">GK</th><th style="${th}">P</th></tr>${rows.map(x => {
+        const id = String(x.team?.id), hit = ids.includes(id), diff = sv(x, 'pointDifferential');
+        return `<tr data-me="${hit ? 1 : ''}" style="border-top:1px solid var(--line);background:${bg(id)};${hit ? 'font-weight:800' : ''}"><td style="padding:7px 4px">${sv(x, 'rank')}</td><td style="text-align:left;white-space:nowrap">${esc(x.team?.displayName || x.team?.name || '')}</td><td>${sv(x, 'gamesPlayed')}</td><td>${sv(x, 'wins')}</td><td>${sv(x, 'ties')}</td><td>${sv(x, 'losses')}</td><td>${sv(x, 'pointsFor')}:${sv(x, 'pointsAgainst')}</td><td>${diff > 0 ? '+' + diff : diff}</td><td><b>${sv(x, 'points')}</b></td></tr>`;
+      }).join('')}</table></div>`;
+    }).join('') + `<p class="small"><span style="color:#5cc8ff">■</span> ${esc(side(e, 'home').team.displayName)} &nbsp; <span style="color:#f0b429">■</span> ${esc(side(e, 'away').team.displayName)}. M = meccs, GY = győzelem, D = döntetlen, V = vereség, GK = gólkülönbség, P = pont. A tabella a jelenlegi állást mutatja.</p>`;
+  } catch (x) { box.innerHTML = `<p>A tabella most nem tölthető be (${esc(x.message)}).</p>`; }
+}
 async function showCards(el) {
   const e = byId[el.dataset.id], box = el.querySelector('[data-cards]');
   box.innerHTML = '<p class="small">Meccsstatisztikák letöltése…</p>';
@@ -874,6 +899,7 @@ root.onclick = async ev => {
     const el = dlg;
     el.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', t === b));
     el.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.tab);
+    if (b.dataset.tab === 'l') showTable(el);
     if (b.dataset.tab === 'c') showCards(el);
     if (b.dataset.tab === 'k') showLineup(el);
     if (b.dataset.tab === 's') liveDlg();

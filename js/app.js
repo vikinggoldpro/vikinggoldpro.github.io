@@ -131,6 +131,7 @@ function layout() {
   const IC = {
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
     tippek: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    vikingstats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     updates: '<path d="M4 4h16v13H8l-4 4z"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     contact: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
@@ -146,7 +147,7 @@ function layout() {
     moon: '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
     legal: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h5"/>'
   };
-  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
+  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'VikingStats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
     .concat(user && (adminFlag || (profile && profile.vip)) ? [['vip', '/vip', 'VIP Klub']] : [])
     .concat([['contact', '/elerhetosegek', 'Elérhetőségek'], ['safe', '/felelos-jatek', 'Felelős játék'], ['legal', '/jogi', 'ÁSZF és adatkezelés']])
     .concat(user ? [['settings', '/beallitasok', 'Beállítások']] : []);

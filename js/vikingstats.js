@@ -143,6 +143,23 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .vs-sc div:first-child{border-color:var(--gld)}.vs-sc strong{display:block;font:800 2.2rem Sora,Inter,sans-serif}.vs-sc span{font-size:.82rem;font-weight:700;color:var(--gld)}
 .vs-l>div{padding:4px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .vs-st i{height:8px}.vs-st{padding:12px 0}
+#vsm[open]{animation:vsIn .28s cubic-bezier(.2,.8,.2,1)}@keyframes vsIn{from{opacity:0;transform:translateY(18px) scale(.97)}}
+#vsm{scrollbar-width:thin;border-color:rgba(240,180,41,.35)}
+.vsm-top{padding-top:14px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.028) 0 44px,transparent 44px 88px),radial-gradient(ellipse at 50% -30%,rgba(92,200,255,.35),transparent 70%),#0a182c}
+.vsm-top .vs-head img,.vs-hd .vs-head img{width:60px;height:60px;padding:8px;box-sizing:border-box;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.vsm-top .vs-head strong{font-size:2.2rem;color:#fff;box-shadow:inset 0 -3px 0 #f0b429}
+.vsm-min{margin-top:8px;font-weight:700}
+#vs .vs-card details>summary{transition:background .2s,box-shadow .2s}#vs .vs-card details>summary:hover{box-shadow:inset 3px 0 0 #5cc8ff}
+#vs .vs-t{font-weight:700;color:#cfe0f5}#vs .vs-n{font-weight:600}
+#vs table{border:1px solid var(--line);border-radius:16px;border-collapse:separate!important;overflow:hidden;background:var(--card);margin-top:10px}
+#vs table td,#vs table th{padding:10px 8px!important;border-top:1px solid var(--line)}#vs table th{border:0;background:rgba(255,255,255,.04)}#vs table td:first-child,#vs table td:last-child{font:800 .95rem Sora,Inter,sans-serif}
+.vs-l p{align-items:center}.vs-l p b.W,.vs-l p b.D,.vs-l p b.L{min-width:52px;text-align:center;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,currentColor 16%,transparent)}
+.vs-st{padding:12px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.vs-st u{transition:width .6s}
+.vs-sc div{position:relative;box-shadow:0 10px 28px rgba(0,0,0,.35)}.vs-sc strong{font-size:2.5rem;letter-spacing:.02em}
+.vs-ev>div{box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.vs-adm{padding:14px;border:1px dashed rgba(240,180,41,.5);border-radius:16px}
+@media(max-width:480px){.vsm-top .vs-head img,.vs-hd .vs-head img{width:48px;height:48px}.vsm-top .vs-head strong{font-size:1.7rem}.vs-ev{grid-template-columns:1fr 44px 1fr;gap:5px;font-size:.78rem}}
+@media(prefers-reduced-motion:reduce){#vsm[open]{animation:none}.vs-st u{transition:none}}
 </style>`);
 
 root.innerHTML = `<h1>VikingStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p>
@@ -288,7 +305,7 @@ function model(H, A, LH, LV) {
   const hs = subs(H, true), as = subs(A, false), mid = (LH + LV) / 2;
   const mix = (s, k, split) => s.reduce((sum, m, i) => {
     const r = m.reduce((a, x) => a + x[k], 0) / (m.length || 1) / (i ? mid : split);
-    return sum + W[i] * (m.length * r + 10) / (m.length + 10);
+    return sum + W[i] * (m.length * r + 5) / (m.length + 5);
   }, 0);
   const p = { HT: mix(hs, 'gf', LH), HV: mix(hs, 'ga', LV), VT: mix(as, 'gf', LV), VV: mix(as, 'ga', LH) };
   const lh = LH * p.HT * p.VV, la = LV * p.VT * p.HV, rho = -.1;
@@ -632,21 +649,27 @@ async function loadStory(el, e) {
       if (goal) { ic = '⚽'; txt = /own/.test(t) ? 'Öngól' : /penalty/.test(t) ? 'Gól tizenegyesből' : 'Gól'; }
       else if (/red.?card/.test(t)) { ic = '🟥'; txt = /yellow/.test(t) ? 'Kiállítás (2. sárga)' : 'Kiállítás'; }
       else if (/yellow/.test(t)) { ic = '🟨'; txt = 'Sárga lap'; }
-      else if (/substitution/.test(t)) { ic = '🔁'; txt = 'Csere'; }
       else if (miss && /penalty/.test(t)) { ic = '❌'; txt = 'Kihagyott tizenegyes'; }
       else continue;
       const per = k.period?.number || 1;
       if (goal && per < 5) sc[String(k.team?.id) === hid ? 0 : 1]++;
       ev.push({ s: String(k.team?.id) === hid ? 'h' : 'a', per, at: k.clock?.value || 0, min: k.clock?.displayValue || '', ic, txt: goal && per < 5 ? `${txt} (${sc[0]}–${sc[1]})` : txt,
-        who: ic === '🔁' && who[1] ? `be: ${who[0]}, le: ${who[1]}` : who[0] || '', team: k.team?.displayName || '' });
+        who: who[0] || '', team: k.team?.displayName || '' });
     }
     for (const c of sm.commentary || []) {
+      const cr = /^Corner,\s*([^.]+)\./i.exec(c.text || '');
+      if (cr) {
+        const home = cr[1].trim() === side(e, 'home').team.displayName;
+        ev.push({ s: home ? 'h' : 'a', per: c.play?.period?.number || (parseInt(c.time?.displayValue) > 45 ? 2 : 1), at: c.time?.value || 0, min: c.time?.displayValue || '', ic: '🚩', txt: 'Szöglet', who: '', team: cr[1].trim() });
+        continue;
+      }
       if (!/\bVAR\b|disallowed|overturned|ruled out/i.test(c.text || '')) continue;
       const at = c.time?.value || 0;
       ev.push({ per: c.play?.period?.number || (parseInt(c.time?.displayValue) > 45 ? 2 : 1), at, min: c.time?.displayValue || '', ic: '📺',
         txt: /no goal|disallowed|overturned|ruled out/i.test(c.text) ? 'VAR: érvénytelenítés / megváltoztatott ítélet' : 'VAR-vizsgálat', who: c.text, team: '' });
     }
     ev.sort((a, b) => a.per - b.per || a.at - b.at);
+    const cn = [0, 0]; ev.forEach(x => { if (x.ic === '🚩') { cn[x.s === 'h' ? 0 : 1]++; x.txt = `Szöglet (${cn[0]}–${cn[1]})`; } });
     const pers = [...new Set([1, ...(ev.some(x => x.per > 1) || st === 'post' ? [2] : []), ...ev.map(x => x.per)])].sort();
     const html = pers.map(p => `<h3>${PER[p] || p}</h3>${ev.filter(x => x.per === p).map(x => `<div class="vs-ev ${x.s || 'n'}"><b>${esc(x.min)}</b><div><i>${x.ic}</i> <strong>${x.txt}</strong> ${esc(x.who)}<small>${esc(x.team)}</small></div></div>`).join('') || '<p class="small">Nincs rögzített esemény.</p>'}`).join('');
     if (box._h !== html) box.innerHTML = box._h = html;
@@ -676,7 +699,16 @@ async function detail(el) {
 }
 const tipBox = (title, t, why) => `<div class="vs-tip${t ? '' : ' no'}"><span class="vs-ring" style="--v:${t ? t.v : 0}"><span>${t ? t.v + '%' : '–'}</span></span><div><small>${title}</small><b>${t ? esc(t.txt) : 'Nincs tipp'}</b>${why ? `<em>${why}</em>` : ''}</div></div>`;
 // a két legvalószínűbb végeredmény, a főtippel összhangban
-const scoreBox = m => `<h3>Várható végeredmény</h3><div class="vs-sc">${m.cells.filter(z => !m.tip || m.tip.f(z.i, z.j)).slice(0, 2).map(z => `<div><strong>${z.i}–${z.j}</strong><span>${(z.p * 100).toFixed(1).replace('.', ',')}%</span></div>`).join('')}</div>`;
+const scoreBox = m => {
+  const ok = m.cells.filter(z => !m.tip || m.tip.f(z.i, z.j));
+  const sum = f => m.cells.filter(f).reduce((t, z) => t + z.p, 0);
+  const fav = [z => z.i > z.j, z => z.i === z.j, z => z.i < z.j].sort((a, b) => sum(b) - sum(a))[0];
+  const dist = z => Math.hypot(z.i - m.lh, z.j - m.la);
+  // 1.: az esélyesebb kimenetel leggyakoribb eredménye, 2.: ami a várható gólokhoz a legközelebb van
+  const one = ok.find(fav) || ok[0];
+  const two = ok.filter(z => z !== one && fav(z)).sort((a, b) => dist(a) - dist(b))[0] || ok.find(z => z !== one);
+  return `<h3>Várható végeredmény</h3><div class="vs-sc">${[one, two].filter(Boolean).map(z => `<div><strong>${z.i}–${z.j}</strong><span>${(z.p * 100).toFixed(1).replace('.', ',')}%</span></div>`).join('')}</div>`;
+};
 const dlg = document.createElement('dialog'); dlg.id = 'vsm'; root.append(dlg);
 dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };   // háttérre kattintva bezárul
 const X = '<button type="button" data-x aria-label="Bezárás">✕</button>';

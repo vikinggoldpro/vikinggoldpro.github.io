@@ -15,7 +15,7 @@ let offset = 0, view = 'all', list = [], req = 0, prompt = '';
 fetch('/assets/viking-prompt.txt').then(r => r.ok ? r.text() : '').then(t => prompt = t).catch(() => { });
 
 document.head.insertAdjacentHTML('beforeend', `<style>
-.vs-card{background:#071a29;border:1px solid #16395a;border-radius:14px;overflow:hidden;margin:14px 0;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.vs .vs-card{background:#071a29;border:1px solid #16395a;border-radius:10px;overflow:hidden;margin:6px 0;box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .vs-card h2{margin:0;padding:11px 14px;background:#0b2a44;font-size:.9rem;color:#dbeafe;text-transform:capitalize}
 .vs .vs-card details{border-top:1px solid #12314c;border-bottom:0}
 .vs .vs-card summary{display:grid;grid-template-columns:60px 1fr 28px;gap:4px 10px;padding:10px 14px}
@@ -25,6 +25,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .vs-red{width:9px;height:13px;background:#e11d48;border-radius:2px}
 .vs .vs-card .vs-d{margin:0;border-radius:0;background:#0a2033}
 .vs-d table{width:100%;border-collapse:collapse;font-size:.8rem}.vs-d td,.vs-d th{padding:5px 4px;border-bottom:1px solid #16395a;text-align:left}
+.vs .vs-card>summary{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:#0b2a44;font-size:.82rem;font-weight:700;color:#dbeafe;text-transform:capitalize}.vs-card>summary small{color:var(--mu)}
 .vs-x{overflow-x:auto}.vs-tip{border:1px solid var(--gold);border-radius:12px;padding:12px;margin-top:14px}
 </style>`);
 
@@ -60,20 +61,23 @@ const label = e => {
   return `<span class="live">${t.name === 'STATUS_HALFTIME' ? 'Félidő' : esc(s.displayClock)}</span>`;
 };
 
+const opened = new Set();
+function matchRow(e) {
+  const st = status(e).type.state;
+  const row = c => {
+    const red = (e.competitions[0].details || []).some(x => x.redCard && x.team?.id === c.team.id);
+    return `<span class="vs-n">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="" loading="lazy">` : ''}<span>${c.winner ? `<b>${esc(c.team.displayName)}</b>` : esc(c.team.displayName)}</span>${red ? '<i class="vs-red" title="Piros lap"></i>' : ''}</span><span class="vs-s${st === 'in' ? ' live' : ''}">${st === 'pre' ? '-' : goals(c)}</span>`;
+  };
+  return `<details data-id="${esc(e.id)}"><summary><span class="vs-t">${label(e)}</span>${row(side(e, 'home'))}${row(side(e, 'away'))}</summary><div class="vs-d">Elemzés készül…</div></details>`;
+}
+
 function draw() {
   const s = q.value.toLowerCase(), groups = {};
   list.filter(e => (view === 'all' || status(e).type.state === view) && `${e.name} ${e.lg}`.toLowerCase().includes(s))
     .forEach(e => (groups[e.lg] ||= []).push(e));
-  const rank = g => { const i = ORDER.indexOf(g[1][0].slug?.split('.')[0]); return i < 0 ? 99 : i; };
-  out.innerHTML = Object.entries(groups).sort((a, b) => rank(a) - rank(b)).map(([name, ev]) => `<section class="vs-card"><h2>${esc(name)}</h2>${ev.map(e => {
-    const st = status(e).type.state;
-    const row = c => {
-      const red = (e.competitions[0].details || []).some(x => x.redCard && x.team?.id === c.team.id);
-      return `<span class="vs-n">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="" loading="lazy">` : ''}<span>${c.winner ? `<b>${esc(c.team.displayName)}</b>` : esc(c.team.displayName)}</span>${red ? '<i class="vs-red" title="Piros lap"></i>' : ''}</span><span class="vs-s${st === 'in' ? ' live' : ''}">${st === 'pre' ? '-' : goals(c)}</span>`;
-    };
-    return `<details data-id="${esc(e.id)}"><summary><span class="vs-t">${label(e)}</span>${row(side(e, 'home'))}${row(side(e, 'away'))}</summary><div class="vs-d">Elemzés készül…</div></details>`;
-  }).join('')}</section>`).join('') || '<p class="small">Nincs ilyen meccs.</p>';
-  out.querySelectorAll('details').forEach(d => d.ontoggle = () => d.open && !d.dataset.done && detail(d));
+  out.innerHTML = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0], 'hu')).map(([name, ev]) => `<details class="vs-card" data-lg="${esc(name)}"${s || opened.has(name) ? ' open' : ''}><summary><span>${esc(name)}</span><small>${ev.length}</small></summary>${ev.map(matchRow).join('')}</details>`).join('') || '<p class="small">Nincs ilyen meccs.</p>';
+  out.querySelectorAll('.vs-card').forEach(d => d.ontoggle = () => d.open ? opened.add(d.dataset.lg) : opened.delete(d.dataset.lg));
+  out.querySelectorAll('details[data-id]').forEach(d => d.ontoggle = () => d.open && !d.dataset.done && detail(d));
 }
 
 // csapat meccsei a csapat szemszögéből, legújabb elöl
@@ -129,19 +133,27 @@ function model(H, A, LH, LV) {
 }
 
 const cache = {};
+const schedule = (slug, id) => cache[slug + id] ||= get(`${slug}/teams/${id}/schedule`).then(d => d.events || []).catch(x => { delete cache[slug + id]; throw x; });
+async function leagueEvents(slug, ids) {
+  const found = {};
+  const pull = async list => (await Promise.allSettled(list.map(id => schedule(slug, id)))).forEach(r => (r.value || []).forEach(x => found[x.id] = x));
+  await pull(ids);
+  const others = new Set(Object.values(found).flatMap(x => x.competitions[0].competitors.map(c => String(c.team.id))));
+  await pull([...others].filter(id => !ids.includes(id)).slice(0, 40));
+  return Object.values(found);
+}
 const pc = v => Math.round(v) + '%';
 async function detail(el) {
   const e = list.find(x => x.id === el.dataset.id), box = el.querySelector('.vs-d');
   const h = side(e, 'home'), a = side(e, 'away'), hn = esc(h.team.displayName), an = esc(a.team.displayName);
   try {
-    const sch = await Promise.all([h, a].map(c => get(`all/teams/${c.team.id}/schedule`)));
-    const [rh, ra] = [h, a].map((c, i) => games(sch[i].events || [], c.team.id, e.date));
+    const sch = await Promise.all([h, a].map(c => schedule('all', c.team.id)));
+    const [rh, ra] = [h, a].map((c, i) => games(sch[i], c.team.id, e.date));
     const recent = `<div class="vs-l">${[[hn, rh], [an, ra]].map(([nm, m]) => `<div><h3>${nm}: utolsó ${m.slice(0, 7).length}</h3>${m.slice(0, 7).map(x => `<p><span>${day(x.date).slice(5)} ${esc(x.op)}</span><b>${x.gf > x.ga ? 'Gy' : x.gf < x.ga ? 'V' : 'D'} ${x.gf}:${x.ga}</b></p>`).join('')}</div>`).join('')}</div>`;
-    const slug = e.slug || sch[0].events?.find(x => String(x.league?.id) === e.lid)?.league.slug;
+    const slug = e.slug || sch[0].find(x => String(x.league?.id) === e.lid)?.league?.slug;
     let body = '<p>Nincs elég bajnoki adat, ezért nem számítható esély és nincs ajánlott tipp.</p>';
     if (slug) {
-      cache[slug] ||= get(`${slug}/scoreboard?dates=${ymd(Date.now() - 180 * 864e5)}-${ymd(Date.now())}&limit=900`).catch(x => { delete cache[slug]; throw x; });
-      const all = (await cache[slug]).events || [];
+      const all = await leagueEvents(slug, [String(h.team.id), String(a.team.id)]);
       const done = all.filter(x => status(x).type.completed && x.date < e.date);
       const avg = s => done.reduce((t, x) => t + goals(side(x, s)), 0) / done.length;
       const H = games(all, h.team.id, e.date), A = games(all, a.team.id, e.date);
@@ -163,18 +175,18 @@ async function detail(el) {
     }
     el.dataset.done = 1;
     box.innerHTML = `${prompt ? '<button type="button" class="btn ghost sm" data-copy>Teljes elemzés promptjának másolása</button>' : ''}${body}${recent}`;
-  } catch { box.textContent = 'Az elemzés adatai most nem tölthetők be. Zárd be, és nyisd ki újra.'; }
+  } catch (x) { box.textContent = `Az elemzés adatai most nem tölthetők be (hiba: ${x.message}). Zárd be, és nyisd ki újra.`; }
 }
 
 root.onclick = async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-copy')) {
-    const e = list.find(x => x.id === b.closest('details').dataset.id);
+    const e = list.find(x => x.id === b.closest('details[data-id]').dataset.id);
     const v = { HAZAI_CSAPAT: side(e, 'home').team.displayName, VENDEG_CSAPAT: side(e, 'away').team.displayName, BAJNOKSAG: e.lg, DATUM_IDO: `${day(e.date)} ${hm(e.date)}`, FELHASZNALOI_ODDS: 'nincs megadva', RENDSZER_ADATOK: 'nincs' };
     try { await navigator.clipboard.writeText(prompt.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] ?? m)); b.textContent = 'Kimásolva'; } catch { b.textContent = 'A másolás nem sikerült'; }
   } else if (b.dataset.d) { offset = +b.dataset.d; load(); }
   else if (b.dataset.v) { view = b.dataset.v; press(); draw(); }
 };
 q.oninput = draw;
-setInterval(() => { if (!document.hidden && !offset && !out.querySelector('details[open]')) load(true); }, 60000);
+setInterval(() => { if (!document.hidden && !offset && !out.querySelector('details[data-id][open]')) load(true); }, 60000);
 load();

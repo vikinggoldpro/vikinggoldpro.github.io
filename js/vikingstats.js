@@ -107,9 +107,15 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 @media(prefers-reduced-motion:reduce){.vs-pl,.vs-pl .ring,.vs-pl .nm,.vs-ball,.vs-pitch .grass{animation:none}.vs-pitch .ln{animation:none;stroke-dashoffset:0}}
 .vs-an{width:100%;margin:12px 0;padding:12px;border:0;border-radius:12px;background:var(--gld);color:#07121f;font:800 .95rem Inter,sans-serif;cursor:pointer}
 .vs-ev{display:grid;grid-template-columns:48px 22px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.84rem}.vs-ev i{font-style:normal}.vs-ev small{display:block;color:var(--soft)}
-#vsm{position:fixed;inset:0;margin:auto;height:fit-content;box-sizing:border-box;width:min(720px,100% - 20px);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:#07121f;color:#eef5ff;padding:16px}#vsm::backdrop{background:rgba(0,0,0,.75)}
-#vsm>[data-x]{display:block;margin-left:auto;background:none;border:1px solid var(--line);color:#eef5ff;border-radius:8px;padding:6px 14px;cursor:pointer}
-.vs-adm{display:grid;gap:8px;margin-bottom:12px}.vs-adm button{padding:10px;border:0;border-radius:10px;background:#fff;color:#07121f;font-weight:700;cursor:pointer}
+.vs #vsm,#vsm{position:fixed;inset:0;margin:auto;height:fit-content;box-sizing:border-box;width:min(680px,100% - 20px);max-height:90dvh;overflow:auto;padding:0;border:1px solid rgba(92,200,255,.28);border-radius:20px;background:#081424;color:#eef5ff;box-shadow:0 30px 80px rgba(0,0,0,.65)}
+#vsm::backdrop{background:rgba(2,8,16,.8);backdrop-filter:blur(5px)}
+.vsm-top{position:sticky;top:0;z-index:2;padding:12px 16px 0;background:linear-gradient(180deg,#132a47,#0a182a);border-bottom:1px solid var(--line)}
+.vsm-lg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-size:.76rem;font-weight:600;color:var(--soft)}
+#vsm [data-x]{margin-left:auto;width:32px;height:32px;flex:0 0 auto;border:1px solid var(--line);border-radius:50%;background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
+.vsm-top .vs-head img{width:44px;height:44px}.vsm-min{text-align:center;margin-top:4px;font-size:.78rem;color:var(--soft)}
+#vsm .vs-tabs{margin:10px 0 0;border:0}.vsm-body{padding:14px 16px 20px;min-height:260px}
+.vs-st{padding:10px 0}.vs-st p{display:grid;grid-template-columns:56px 1fr 56px;margin:0 0 6px;text-align:center;font-size:.82rem;color:var(--soft)}.vs-st p b{color:#fff;font-size:.95rem}.vs-st p b:first-child{text-align:left}.vs-st p b:last-child{text-align:right}
+.vs-st div{display:flex;gap:4px;height:6px}.vs-st i{flex:1;display:flex;border-radius:6px;overflow:hidden;background:var(--line)}.vs-st i:first-child{justify-content:flex-end}.vs-st u{display:block;background:#5cc8ff}.vs-st i+i u{background:#f0b429}
 </style>`);
 
 root.innerHTML = `<h1>VikingStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p>
@@ -237,6 +243,7 @@ function patch() {
     d.classList.toggle('goal', (flash[e.id] || 0) > Date.now());
     if (d.open && d.dataset.done) livePanel(d, e);
   });
+  liveDlg();
 }
 const setH = (el, h) => { if (el && el.innerHTML !== h) el.innerHTML = h; };
 
@@ -642,20 +649,52 @@ async function detail(el) {
 }
 const tipBox = (title, t, why) => `<div class="vs-tip${t ? '' : ' no'}"><b>${title}: ${t ? `${esc(t.txt)}, ${t.v}%` : 'Nincs tipp'}</b>${why || ''}</div>`;
 const dlg = document.createElement('dialog'); dlg.id = 'vsm'; root.append(dlg);
+dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };   // háttérre kattintva bezárul
+const X = '<button type="button" data-x aria-label="Bezárás">✕</button>';
+const STATS = [['possessionPct', 'Labdabirtoklás', '%'], ['totalShots', 'Lövések'], ['shotsOnTarget', 'Kaput eltaláló lövések'], ['wonCorners', 'Szögletek'], ['foulsCommitted', 'Szabálytalanságok'], ['yellowCards', 'Sárga lapok'], ['redCards', 'Piros lapok'], ['offsides', 'Lesek'], ['saves', 'Védések']];
+async function loadStats(e) {
+  const box = dlg.querySelector('[data-p="s"]'), st = status(e).type.state; if (!box || box.hidden || st === 'pre') return;
+  try {
+    const sm = await summary(E[e.id]?.r?.slug || e.slug || 'all', e.id, st, 15000);
+    const team = w => (sm.boxscore?.teams || []).find(t => String(t.team?.id) === String(side(e, w).team.id));
+    const h = team('home'), a = team('away');
+    const html = STATS.map(([k, n, u = '']) => {
+      const x = stat(h, k), y = stat(a, k); if (isNaN(x) || isNaN(y)) return '';
+      const max = u ? 100 : Math.max(x, y) || 1;
+      return `<div class="vs-st"><p><b>${x}${u}</b><span>${n}</span><b>${y}${u}</b></p><div><i><u style="width:${x / max * 100}%"></u></i><i><u style="width:${y / max * 100}%"></u></i></div></div>`;
+    }).join('') || '<p class="small">Ehhez a meccshez még nincs statisztika.</p>';
+    if (box._h !== html) box.innerHTML = box._h = html;
+  } catch { if (!box._h) box.innerHTML = '<p class="small">A statisztika most nem tölthető be.</p>'; }
+}
+function liveDlg() {
+  const e = byId[dlg.dataset.id]; if (!dlg.open || !e) return;
+  const st = status(e).type.state;
+  setH(dlg.querySelector('[data-sc]'), st === 'pre' ? hm(e.date) : goals(side(e, 'home')) + ' : ' + goals(side(e, 'away')));
+  setH(dlg.querySelector('[data-min]'), st === 'pre' ? day(e.date) : label(e));
+  loadStats(e);
+}
 async function openAnalysis(id) {
   const e = byId[id]; if (!e) return;
-  dlg.dataset.id = id; dlg.innerHTML = '<button type="button" data-x>Bezárás</button><p class="small">Elemzés készül…</p>'; dlg.showModal();
+  dlg.dataset.id = id; dlg.innerHTML = `<div class="vsm-body">${X}<p class="small">Elemzés készül…</p></div>`; dlg.showModal();
   try {
-    const x = await goalsStage(e), r = x.r, m = r.m, hn = esc(side(e, 'home').team.displayName), an = esc(side(e, 'away').team.displayName);
+    const x = await goalsStage(e).catch(() => ({ r: {} })), r = x.r, m = r.m, hn = esc(side(e, 'home').team.displayName), an = esc(side(e, 'away').team.displayName);
     if (dlg.dataset.id !== id) return;
     const none = '<p>Nincs elég bajnoki adat.</p>';
-    const goal = m ? `${tipBox('FŐTIPP', x.main)}${tipBox('KOMBI TIPP', x.combo)}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none;
-    const team = m ? tipBox('CSAPATGÓL FŐTIPP', x.team) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none;
-    const form = r.H ? `<div class="vs-l">${five(hn + ' otthon', r.H.filter(z => z.home))}${five(an + ' idegenben', r.A.filter(z => !z.home))}</div>` : none;
-    const tabs = [['f', 'Forma'], ['g', 'Gólok'], ['t', 'Csapatgól'], ['c', 'Lapok és szögletek'], ['k', 'Kezdő 11']];
-    dlg.innerHTML = `<button type="button" data-x>Bezárás</button><h3>${hn} – ${an}</h3><div class="vs-tabs" role="tablist">${tabs.map(([k, n], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!i}">${n}</button>`).join('')}</div>
-      <div data-p="f">${form}</div><div data-p="g" hidden>${goal}</div><div data-p="t" hidden>${team}</div><div data-p="c" hidden><div data-cards></div></div><div data-p="k" hidden></div>`;
-  } catch (z) { dlg.innerHTML = `<button type="button" data-x>Bezárás</button><p>Nem sikerült betölteni (${esc(z.message)}).</p>`; }
+    const body = {
+      s: '<p class="small">Statisztika betöltése…</p>',
+      f: r.H ? `<div class="vs-l">${five(hn + ' otthon', r.H.filter(z => z.home))}${five(an + ' idegenben', r.A.filter(z => !z.home))}</div>` : none,
+      g: m ? `${tipBox('FŐTIPP', x.main)}${tipBox('KOMBI TIPP', x.combo)}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
+      t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
+      c: '<div data-cards></div>', k: ''
+    };
+    const tabs = [...(status(e).type.state === 'pre' ? [] : [['s', 'Statisztika']]), ['f', 'Forma'], ['g', 'Gólok'], ['t', 'Csapatgól'], ['c', 'Lapok és szögletek'], ['k', 'Kezdő 11']];
+    const team = w => { const t = side(e, w).team; return `<div>${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}${esc(t.displayName)}</div>`; };
+    dlg.innerHTML = `<div class="vsm-top"><div class="vsm-lg"><span>${esc(e.lg)}</span>${X}</div>
+      <div class="vs-head">${team('home')}<strong data-sc></strong>${team('away')}</div><div class="vsm-min" data-min></div>
+      <div class="vs-tabs" role="tablist">${tabs.map(([k, n], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!i}">${n}</button>`).join('')}</div></div>
+      <div class="vsm-body">${tabs.map(([k], i) => `<div data-p="${k}"${i ? ' hidden' : ''}>${body[k]}</div>`).join('')}</div>`;
+    liveDlg();
+  } catch (z) { dlg.innerHTML = `<div class="vsm-body">${X}<p>Nem sikerült betölteni (${esc(z.message)}).</p></div>`; }
 }
 
 function goalStats(hn, an, h, a) {
@@ -720,6 +759,7 @@ root.onclick = async ev => {
     el.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.tab);
     if (b.dataset.tab === 'c') showCards(el);
     if (b.dataset.tab === 'k') showLineup(el);
+    if (b.dataset.tab === 's') liveDlg();
   } else if (b.dataset.d) { offset = +b.dataset.d; load(); }
   else if (b.dataset.v) { view = b.dataset.v; press(); draw(true); }
 };

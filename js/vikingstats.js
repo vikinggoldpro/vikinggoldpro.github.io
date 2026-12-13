@@ -424,7 +424,9 @@ const rosterOf = (s, id, ha) => {
   const starters = (R.roster || []).filter(p => p.starter).map(p => ({
     id: String(p.athlete?.id ?? p.athlete?.displayName), name: p.athlete?.displayName || p.athlete?.shortName || '?',
     num: p.jersey ?? p.athlete?.jersey ?? '', pos: p.position?.abbreviation || '', place: Number(p.formationPlace) || 99,
-    img: (p.athlete?.headshot?.href || (p.athlete?.id ? `https://a.espncdn.com/i/headshots/soccer/players/full/${p.athlete.id}.png` : '')).replace('http://', 'https://')
+    aid: /^\d+$/.test(String(p.athlete?.id ?? '')) ? String(p.athlete.id) : '',
+    imgs: [p.athlete?.headshot?.href, ...(p.athlete?.id ? [`https://a.espncdn.com/i/headshots/soccer/players/full/${p.athlete.id}.png`, `https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${p.athlete.id}.png&w=200&h=146`] : [])]
+      .filter(Boolean).map(u => u.replace('http://', 'https://')).filter((u, i, a) => a.indexOf(u) === i)
   }));
   return { formation: R.formation || '', starters };
 };
@@ -481,6 +483,18 @@ const HOMEC = '#5cc8ff', AWAYC = '#f0b429', HGK = '#b794f6', AGK = '#fb7185';
 // fektetett pálya: a hazai balra, a vendég jobbra; a játékosok a saját kapujuktól "futnak ki" a helyükre
 const PW = 640, PH = 400;
 let pid = 0;
+// játékoskép: sorban próbálja a forrásokat, utána az ESPN játékos-adatlapját; ha egyik sem jó, a sziluett marad
+window.vsImg = im => {
+  const q = (im.dataset.c || '').split('|').filter(Boolean);
+  if (q.length) { im.dataset.c = q.slice(1).join('|'); im.setAttribute('href', q[0]); return; }
+  const id = im.dataset.id; im.removeAttribute('onerror');
+  if (!id || im.dataset.api) return im.remove();
+  im.dataset.api = '1';
+  fetch(`${CORE}athletes/${id}?lang=en`).then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+    const u = String(d?.headshot?.href || '').replace('http://', 'https://');
+    if (u && im.isConnected) { im.setAttribute('onerror', 'this.remove()'); im.setAttribute('href', u); } else im.remove();
+  }).catch(() => im.remove());
+};
 function pitch(rowsH, rowsA, fh, fa) {
   const g = [], cid = 'vsClip' + (++pid);
   const put = (rows, home, col, gcol) => rows.forEach((row, r) => {
@@ -488,10 +502,12 @@ function pitch(rowsH, rowsA, fh, fa) {
     row.forEach((p, c) => {
       let y = 34 + (PH - 68) * (c + .5) / row.length; if (!home) y = PH - y;
       const gk = r === 0, fill = gk ? gcol : col, d = r * 150 + c * 50 + (home ? 0 : 70);
-      const im = p.img ? `<image href="${esc(p.img)}" x="-22" y="-22" width="44" height="44" preserveAspectRatio="xMidYMin slice" clip-path="url(#${cid})" onerror="var g=this.parentNode;g.querySelectorAll('.bd').forEach(function(z){z.remove()});var n=g.querySelector('.bn');if(n)n.removeAttribute('display');this.remove()"/>` : '';
-      const bdg = p.img && String(p.num) !== '' ? `<g class="bd"><circle cx="14" cy="14" r="8.5" fill="${fill}" stroke="#04101f" stroke-width="1.6"/><text x="14" y="17.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#04101f">${esc(p.num)}</text></g>` : '';
+      const alt = (p.imgs || []).slice(1).join('|');
+      const im = p.imgs?.length ? `<image href="${esc(p.imgs[0])}" data-c="${esc(alt)}" data-id="${esc(p.aid || '')}" x="-22" y="-22" width="44" height="44" preserveAspectRatio="xMidYMin slice" clip-path="url(#${cid})" referrerpolicy="no-referrer" style="opacity:0" onload="this.style.opacity=1" onerror="vsImg(this)"/>` : '';
+      const sil = `<g clip-path="url(#${cid})"><circle cx="0" cy="-5" r="7.5" fill="#04101f" fill-opacity=".55"/><ellipse cx="0" cy="17" rx="14" ry="11" fill="#04101f" fill-opacity=".55"/></g>`;
+      const bdg = String(p.num) !== '' ? `<g class="bd"><circle cx="14" cy="14" r="8.5" fill="${fill}" stroke="#04101f" stroke-width="1.6"/><text x="14" y="17.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#04101f">${esc(p.num)}</text></g>` : '';
       g.push(`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><g class="vs-pl" style="--dx:${(x0 - x).toFixed(0)}px;--d:${d}ms"><title>${esc(p.name)}${p.freq ? ` (${p.freq} meccsen kezdő)` : ''}</title>
-<circle class="ring" r="19" stroke="${fill}"/><circle class="dot" r="19" fill="${fill}" stroke="#04101f" stroke-width="2.2"/>${im}<circle r="19" fill="none" stroke="${fill}" stroke-width="3"/>${bdg}<text class="bn"${p.img ? ' display="none"' : ''} y="5.4" text-anchor="middle" font-size="15" font-weight="800" fill="#04101f">${esc(p.num)}</text>
+<circle class="ring" r="19" stroke="${fill}"/><circle class="dot" r="19" fill="${fill}" stroke="#04101f" stroke-width="2.2"/>${sil}${im}<circle r="19" fill="none" stroke="${fill}" stroke-width="3"/>${bdg}
 <text class="nm" y="37" text-anchor="middle" font-size="14.5" font-weight="700" fill="#fff" stroke="#04101f" stroke-width="3.6" paint-order="stroke" stroke-linejoin="round">${esc(short(p.name))}</text></g></g>`);
     });
   });

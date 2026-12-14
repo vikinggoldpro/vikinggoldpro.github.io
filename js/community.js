@@ -1,4 +1,4 @@
-/* VikingGOLD – Updates + Chat modul (az app.js tölti be: import('./community.js')) */
+/* Spartans Gold – Updates + Chat modul (az app.js tölti be: import('./community.js')) */
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -23,7 +23,7 @@ async function sendDiscord(d, author) {
   const COL = { new: 0x22c55e, imp: 0x38bdf8, fix: 0xf59e0b, ann: 0xef4444 };
   const icon = { new: '🆕', imp: '🛠️', fix: '🐞', ann: '📢' };
   const payload = {
-    username: 'VikingGOLD',
+    username: 'Spartans Gold',
     avatar_url: 'https://vikinggoldpro.github.io/assets/logo.png',
     content: '@everyone',
     allowed_mentions: { parse: ['everyone'] },
@@ -33,7 +33,7 @@ async function sendDiscord(d, author) {
       url: 'https://vikinggoldpro.github.io/updates',
       color: COL[d.tag] || 0x38bdf8,
       fields: [{ name: 'Típus', value: (TAGS[d.tag] || 'Újdonság') + (d.ver ? ' · ' + d.ver : ''), inline: true }, { name: 'Megnyitás', value: '[vikinggoldpro.github.io/updates](https://vikinggoldpro.github.io/updates)', inline: true }],
-      footer: { text: 'VikingGOLD' + (author ? ' · ' + author : '') },
+      footer: { text: 'Spartans Gold' + (author ? ' · ' + author : '') },
       timestamp: new Date().toISOString()
     }]
   };

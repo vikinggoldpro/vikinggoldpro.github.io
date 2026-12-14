@@ -1,11 +1,11 @@
-/* VikingGOLD – jogi dokumentumok (ÁSZF + adatkezelési tájékoztató)
+/* Spartans Gold – jogi dokumentumok (ÁSZF + adatkezelési tájékoztató)
    FONTOS: ha ebben a fájlban BÁRMIT módosítasz (a szövegeket vagy a dátumot), az oldal automatikusan észleli,
    és minden tagnak újra meg kell jelennie az elfogadó ablaknak. Nem kell semmilyen verziószámot átírni. */
 
 export const LEGAL_UPDATED = '2026. november 7.';
 
 /* TÖLTSD KI: az üzemeltető neve és (ha szeretnéd) e-mail címe. Ez kerül a szövegekbe. */
-const UZEMELTETO = 'A VikingGOLD üzemeltetője';
+const UZEMELTETO = 'A Spartans Gold üzemeltetője';
 const KAPCSOLAT = 'az <a href="/elerhetosegek">Elérhetőségek</a> oldalon';
 
 export const TERMS_HTML = `
@@ -13,7 +13,7 @@ export const TERMS_HTML = `
 <p class="lg-meta">Hatályos: ${LEGAL_UPDATED}</p>
 
 <h3>1. Ki vagyunk, és mire vonatkozik ez a dokumentum?</h3>
-<p>A vikinggoldpro.github.io weboldalt („VikingGOLD”, „Oldal”) ${UZEMELTETO} („Szolgáltató”) üzemelteti. Ez az ÁSZF az Oldal használatára, a regisztrációra és az Oldalon elérhető szolgáltatásokra (tippek, VIP Klub, chat, üzenetküldés, értesítések) vonatkozik. Az Oldal használatával, illetve a regisztráció elfogadásával elfogadod ezeket a feltételeket.</p>
+<p>A vikinggoldpro.github.io weboldalt („Spartans Gold”, „Oldal”) ${UZEMELTETO} („Szolgáltató”) üzemelteti. Ez az ÁSZF az Oldal használatára, a regisztrációra és az Oldalon elérhető szolgáltatásokra (tippek, VIP Klub, chat, üzenetküldés, értesítések) vonatkozik. Az Oldal használatával, illetve a regisztráció elfogadásával elfogadod ezeket a feltételeket.</p>
 
 <h3>2. A szolgáltatás jellege – ez nagyon fontos</h3>
 <ul>

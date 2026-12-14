@@ -1,4 +1,4 @@
-/* VikingGOLD – tétkezelő kalkulátor. Minden számítás a böngészőben fut, semmi nem kerül elküldésre. */
+/* Spartans Gold – tétkezelő kalkulátor. Minden számítás a böngészőben fut, semmi nem kerül elküldésre. */
 (function () {
   'use strict';
   var $ = function (s) { return document.getElementById(s); };

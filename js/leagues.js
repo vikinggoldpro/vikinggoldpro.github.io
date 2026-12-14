@@ -1,4 +1,4 @@
-/* VikingGOLD – ligák és csapatok (a gépeléskor ezek jelennek meg javaslatként).
+/* Spartans Gold – ligák és csapatok (a gépeléskor ezek jelennek meg javaslatként).
    Bármit be lehet írni kézzel is, ami nincs a listában. Bővítéshez/javításhoz csak szerkeszd ezt a fájlt. */
 const L = (n, t = '') => ({ n, t: t ? t.split('|').map(x => x.trim()).filter(Boolean) : [] });
 

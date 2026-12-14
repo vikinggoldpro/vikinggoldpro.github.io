@@ -1,4 +1,4 @@
-/* VikingGOLD – fogadási piacok, tipp-szöveg építés és automatikus kiértékelés */
+/* Spartans Gold – fogadási piacok, tipp-szöveg építés és automatikus kiértékelés */
 const range = (a, b, st = 1) => { const r = []; for (let x = a; x <= b + 1e-9; x += st) r.push(Math.round(x * 100) / 100); return r; };
 const UNIT = { labdarugas: 'gól', jegkorong: 'gól', kezilabda: 'gól', kosarlabda: 'pont', tenisz: 'gém' };
 const HOME = 'Hazai', AWAY = 'Vendég';

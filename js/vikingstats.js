@@ -676,9 +676,10 @@ const goalsStage = e => gsP[e.id] ||= (async () => {
     m.teamTip = m.rows.filter(z => z.grp === 1 && z.st === 'megfelel' && z.ep >= z.min - 8 && (!m.tip || pr((i, j) => m.tip.f(i, j) && z.f(i, j)) / pr(m.tip.f) >= .65))
       .sort((a, b) => (b.v - b.min) - (a.v - a.min))[0];
     const cb = m.comboTip;
-    if (cb && cb.ep >= cb.min - 8 && (!m.tip || pr((i, j) => m.tip.f(i, j) && cb.f(i, j)) / pr(cb.f) >= .65)) x.combo = { txt: tn(cb.name, hn, an), v: cb.v, f: cb.f };
-    if (m.tip) x.main = { txt: m.tip.name, v: m.tip.v, f: m.tip.f };
-    if (m.teamTip) x.team = { txt: tn(m.teamTip.name, hn, an), v: m.teamTip.v, f: m.teamTip.f };
+    if (cb && cb.ep >= cb.min - 8 && (!m.tip || pr((i, j) => m.tip.f(i, j) && cb.f(i, j)) / pr(cb.f) >= .65)) x.combo = { txt: tn(cb.name, hn, an), key: cb.name, v: cb.v, f: cb.f };
+    if (m.tip) x.main = { txt: m.tip.name, key: m.tip.name, v: m.tip.v, f: m.tip.f };
+    if (m.resTip) x.res = { txt: tn(m.resTip.name, hn, an), key: m.resTip.name, v: m.resTip.v, f: m.resTip.f };
+    if (m.teamTip) x.team = { txt: tn(m.teamTip.name, hn, an), key: m.teamTip.name, v: m.teamTip.v, f: m.teamTip.f };
   }
   x.ready = true; return x;
 })().catch(err => { delete gsP[e.id]; throw err; });
@@ -769,7 +770,67 @@ async function detail(el) {
   await refData(e.id, true);
   el.querySelector('.vs-d').innerHTML = `${headHtml(e)}<button type="button" class="vs-an" data-an="${esc(e.id)}">Elemzés</button><button type="button" class="vs-an vs-hist" data-hist="${esc(e.id)}">Meccstörténet</button>`;
 }
-const tipBox = (title, t, why, r) => `<div class="vs-tip${t ? '' : ' no'}"><span class="vs-ring" style="--v:${t ? t.v : 0}"><span>${t ? t.v + '%' : '–'}</span></span><div><small>${title}</small><b>${t ? esc(t.txt) : 'Nincs tipp'}</b>${r == null ? '' : `<span class="vs-res ${r ? 'ok' : 'no'}">${r ? '✓ Bejött' : '✕ Nem jött be'}</span>`}${why ? `<em>${why}</em>` : ''}</div></div>`;
+// ---------- odds ----------
+// amerikai (+150 / -165) vagy tizedes (1.85) formátumból tizedes odds
+const am2dec = v => {
+  if (v == null || v === '') return NaN; const t = String(v).trim().toUpperCase();
+  if (t === 'EVEN' || t === 'EV') return 2;
+  const n = parseFloat(t.replace('+', '')); if (isNaN(n)) return NaN;
+  if (/^[+-]/.test(t) || Math.abs(n) >= 100) return n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n);
+  return n > 1 ? n : NaN;
+};
+const firstN = (...v) => v.find(x => typeof x === 'number' && !isNaN(x)) ?? NaN;
+function parseOdds(arr) {
+  const o = (Array.isArray(arr) ? arr : []).find(x => x && (x.moneyline || x.homeTeamOdds || x.total || x.overUnder != null));
+  if (!o) return null;
+  const ml = k => { const a = o.moneyline?.[k]; return am2dec(a?.close?.odds ?? a?.current?.odds ?? a?.open?.odds); };
+  const tm = k => o[k + 'TeamOdds'] || {}, lnum = x => { const m = String(x ?? '').match(/(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : NaN; };
+  const ov = o.total?.over?.close || o.total?.over?.current || o.total?.over?.open || {}, un = o.total?.under?.close || o.total?.under?.current || o.total?.under?.open || {};
+  const r = {
+    p: o.provider?.name || '',
+    h: firstN(ml('home'), am2dec(tm('home').moneyLine), am2dec(tm('home').current?.moneyLine?.value)),
+    d: firstN(ml('draw'), am2dec(o.drawOdds?.moneyLine), am2dec(o.drawOdds?.current?.moneyLine?.value)),
+    a: firstN(ml('away'), am2dec(tm('away').moneyLine), am2dec(tm('away').current?.moneyLine?.value)),
+    line: firstN(lnum(ov.line), lnum(un.line), parseFloat(o.overUnder)),
+    over: firstN(am2dec(ov.odds), am2dec(o.overOdds)), under: firstN(am2dec(un.odds), am2dec(o.underOdds))
+  };
+  return [r.h, r.d, r.a, r.over, r.under].some(x => !isNaN(x)) ? r : null;
+}
+const oddsP = {};
+// a fogadóirodai odds: előbb a meccslistából, aztán a meccs részleteiből; ha nincs, null
+const oddsOf = e => oddsP[e.id] ||= (async () => {
+  let o = null;
+  try { o = parseOdds(e.competitions?.[0]?.odds); } catch { }
+  if (o) return o;
+  try {
+    const sm = await summary(E[e.id]?.r?.slug || e.slug || 'all', e.id, status(e).type.state, 6e5);
+    o = parseOdds(sm.odds) || parseOdds(sm.pickcenter);
+  } catch { }
+  if (!o) setTimeout(() => { delete oddsP[e.id]; }, 12e4);   // később újra próbáljuk
+  return o;
+})();
+const dcOdds = (a, b) => a > 1 && b > 1 ? 1 / (1 / a + 1 / b) : NaN;
+const fmtO = x => x.toFixed(2);
+// egy tipp odds-a: valódi (ha a piac elérhető) + a modell szerinti fair odds
+function oddsHtml(key, v, o) {
+  const fair = 100 / Math.max(1, v), k = String(key || '');
+  let real = NaN, approx = false;
+  if (o) {
+    if (/^Hazai győzelem/.test(k)) real = o.h; else if (/^Döntetlen/.test(k)) real = o.d; else if (/^Vendéggyőzelem/.test(k)) real = o.a;
+    else if (k === '1X') { real = dcOdds(o.h, o.d); approx = true; } else if (k === 'X2') { real = dcOdds(o.d, o.a); approx = true; } else if (k === '12') { real = dcOdds(o.h, o.a); approx = true; }
+    else { const m = k.match(/^(Több|Kevesebb) mint (\d+(?:,\d+)?) gól$/); if (m && Math.abs(parseFloat(m[2].replace(',', '.')) - o.line) < .01) real = m[1] === 'Több' ? o.over : o.under; }
+  }
+  if (!isNaN(real) && real > 1) {
+    const val = real * v / 100 >= 1.05 ? '<i class="vs-val">érték</i>' : '';
+    return `<span class="vs-od real"><b>${approx ? '~' : ''}${fmtO(real)}</b><small>odds${o.p ? ' · ' + esc(o.p) : ''}</small>${val}</span><span class="vs-od fair"><b>${fmtO(fair)}</b><small>fair (modell)</small></span>`;
+  }
+  return `<span class="vs-od fair only"><b>${fmtO(fair)}</b><small>fair odds (modell)</small></span>`;
+}
+async function fillOdds(root, e) {
+  const o = await oddsOf(e).catch(() => null); if (!o || !root?.isConnected) return;
+  root.querySelectorAll('.vs-od-w[data-v]').forEach(w => { w.innerHTML = oddsHtml(w.dataset.k, +w.dataset.v, o); });
+}
+const tipBox = (title, t, why, r) => `<div class="vs-tip${t ? '' : ' no'}"><span class="vs-ring" style="--v:${t ? t.v : 0}"><span>${t ? t.v + '%' : '–'}</span></span><div><small>${title}</small><b>${t ? esc(t.txt) : 'Nincs tipp'}</b>${r == null ? '' : `<span class="vs-res ${r ? 'ok' : 'no'}">${r ? '✓ Bejött' : '✕ Nem jött be'}</span>`}${why ? `<em>${why}</em>` : ''}${t ? `<span class="vs-od-w" data-k="${esc(t.key || t.txt)}" data-v="${t.v}">${oddsHtml(t.key || t.txt, t.v, null)}</span>` : ''}</div></div>`;
 // a két legvalószínűbb végeredmény, a főtippel összhangban
 const scoreBox = m => {
   const ok = m.cells.filter(z => !m.tip || m.tip.f(z.i, z.j));
@@ -826,7 +887,7 @@ async function openAnalysis(id) {
     const body = {
       s: '<p class="small">Statisztika betöltése…</p>',
       f: r.H || r.HX ? formTab(hn, an, r) : none,
-      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
+      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${x.res ? tipBox('EREDMÉNY TIPP', x.res, '1X2 / kettős esély – a modell legbiztosabb választása', verdict(e, x.res)) : ''}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}<p class="small vs-odnote">Az odds tájékoztató jellegű, a fogadóirodák saját oddsa eltérhet. A „fair” odds a modell valószínűségéből számolt érték (100 / %).</p>` : none,
       t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team, '', verdict(e, x.team)) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
       l: '<div data-lt><p class="small">Tabella betöltése…</p></div>', c: '<div data-cards></div>', k: ''
     };
@@ -837,6 +898,7 @@ async function openAnalysis(id) {
       <div class="vs-tabs" role="tablist">${tabs.map(([k, n], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!i}">${n}</button>`).join('')}</div></div>
       <div class="vsm-body">${tabs.map(([k], i) => `<div data-p="${k}"${i ? ' hidden' : ''}>${body[k]}</div>`).join('')}</div>`;
     liveDlg();
+    fillOdds(dlg, e);
   } catch (z) { dlg.innerHTML = `<div class="vsm-body">${X}<p>Nem sikerült betölteni (${esc(z.message)}).</p></div>`; }
 }
 
@@ -907,7 +969,7 @@ async function showCards(el) {
     const x = await goalsStage(e), z = await refData(e.id, true);
     const cc = (x.r.H || x.r.HX) ? await cardsCorners(e, x.r, z) : null;
     const form = FB.isAdmin ? `<div class="vs-adm"><input data-rn placeholder="Játékvezető neve" value="${esc(z?.name || '')}"><input data-ra type="number" step="0.1" min="0" max="15" placeholder="Lapátlag / meccs" value="${z?.avg ?? ''}"><button type="button" data-save>Mentés</button><small data-msg></small></div>` : '';
-    box.innerHTML = form + (cc ? cc.html : '<p>Nincs elég adat.</p>');
+    box.innerHTML = form + (cc ? cc.html : '<p>Nincs elég adat.</p>'); fillOdds(box, e);
   } catch (x) { box.innerHTML = `<p>Nem sikerült (${esc(x.message)}).</p>`; }
 }
 async function showLineup(el) {

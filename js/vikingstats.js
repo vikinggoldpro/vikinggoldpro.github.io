@@ -300,12 +300,16 @@ function patch() {
 const setH = (el, h) => { if (el && el.innerHTML !== h) el.innerHTML = h; };
 
 // ---------- modell ----------
-const games = (events, id, before) => events.filter(e => status(e).type.completed && e.date < before)
+const doneEv = e => { try { return !!status(e).type.completed; } catch { return false; } };
+const games = (events, id, before) => events.filter(e => doneEv(e) && e.date < before)
   .sort((a, b) => b.date.localeCompare(a.date)).flatMap(e => {
-    const cs = e.competitions[0].competitors, me = cs.find(c => String(c.team.id) === String(id));
-    if (!me) return [];
-    const op = cs.find(c => c !== me);
-    return [{ id: e.id, date: e.date, home: me.homeAway === 'home', op: op.team.displayName, gf: goals(me), ga: goals(op), lg: e.league?.abbreviation || e.league?.name || '' }];
+    try {
+      const cs = e.competitions[0].competitors, me = cs.find(c => String(c.team.id) === String(id));
+      if (!me) return [];
+      const op = cs.find(c => c !== me), gf = goals(me), ga = goals(op);
+      if (!op || isNaN(gf) || isNaN(ga)) return [];
+      return [{ id: e.id, date: e.date, home: me.homeAway === 'home', op: op.team.displayName, gf, ga, lg: e.league?.abbreviation || e.league?.name || '', slug: e.league?.slug || '' }];
+    } catch { return []; }
   });
 
 function model(H, A, LH, LV, XH = [], XA = []) {
@@ -371,6 +375,27 @@ function model(H, A, LH, LV, XH = [], XA = []) {
 
 const cache = {};
 const schedule = (slug, id) => cache[slug + id] ||= get(`${slug}/teams/${id}/schedule`).then(d => d.events || []).catch(x => { delete cache[slug + id]; throw x; });
+const schedS = (slug, id, season) => cache[slug + id + '#' + season] ||= get(`${slug}/teams/${id}/schedule?season=${season}`).then(d => d.events || []).catch(x => { delete cache[slug + id + '#' + season]; throw x; });
+// egy csapat MINDEN sorozatban lejátszott meccse; ha kevés van (szezon eleje / vége), az előző és az aktuális szezont is lekérjük
+async function fullSchedule(id) {
+  const found = {}; let ok = 0;
+  const add = r => { if (r.status === 'fulfilled') { ok++; (r.value || []).forEach(x => found[x.id] = x); } };
+  add((await Promise.allSettled([schedule('all', id)]))[0]);
+  if (Object.values(found).filter(doneEv).length < 12) {
+    const y = new Date().getFullYear();
+    (await Promise.allSettled([y, y - 1].map(z => schedS('all', id, z)))).forEach(add);
+  }
+  if (!ok) throw new Error('nem érhető el a menetrend');
+  return Object.values(found);
+}
+// a bajnokság azonosítója: a meccsé, vagy a két csapat közös, legtöbbet játszott sorozata
+function findSlug(e, sch) {
+  if (e.slug) return e.slug;
+  const evs = sch.flat(), by = evs.find(x => String(x.league?.id) === String(e.lid) && x.league?.slug);
+  if (by) return by.league.slug;
+  const cnt = sch.map(l => { const c = {}; l.filter(x => x.league?.slug && !/^(uefa|fifa|conmebol|concacaf|caf|afc)\./.test(x.league.slug) && !/friendly/.test(x.league.slug)).forEach(x => c[x.league.slug] = (c[x.league.slug] || 0) + 1); return c; });
+  return Object.keys(cnt[0] || {}).filter(k => cnt[1]?.[k]).sort((a, b) => (cnt[0][b] + cnt[1][b]) - (cnt[0][a] + cnt[1][a]))[0];
+}
 async function leagueEvents(slug, ids) {
   const found = {};
   const pull = async l => (await Promise.allSettled(l.map(id => schedule(slug, id)))).forEach(r => (r.value || []).forEach(x => found[x.id] = x));
@@ -383,16 +408,28 @@ const pc = v => Math.round(v) + '%';
 const done_ = {};
 const analyze = e => done_[e.id] ||= (async () => {
   const cs = [side(e, 'home'), side(e, 'away')];
-  const sch = await Promise.all(cs.map(c => schedule('all', c.team.id)));
+  const sch = await Promise.all(cs.map(c => fullSchedule(c.team.id)));
   const [HX, AX] = cs.map((c, i) => games(sch[i], c.team.id, e.date));   // minden sorozat, legutóbbi elöl
-  const slug = e.slug || sch[0].find(x => String(x.league?.id) === e.lid)?.league?.slug;
-  if (!slug) return { HX, AX };
-  const all = await leagueEvents(slug, cs.map(c => String(c.team.id)));
-  const done = all.filter(x => status(x).type.completed && x.date < e.date);
+  const XH = HX, XA = AX;   // a form-fül XH/XA néven olvassa
+  const slug = findSlug(e, sch);
+  // tartalék: nincs elég bajnoki adat -> a modell az összesített (minden sorozatos) formából számol
+  const fallback = () => {
+    if (HX.length < 5 || AX.length < 5) return null;
+    const seen = {}; [...HX, ...AX].forEach(g => seen[g.id] = g);
+    const gs = Object.values(seen), n = gs.length;
+    const LH = (gs.reduce((t, g) => t + (g.home ? g.gf : g.ga), 0) + 1.4 * 5) / (n + 5), LV = (gs.reduce((t, g) => t + (g.home ? g.ga : g.gf), 0) + 1.15 * 5) / (n + 5);
+    const m = model(HX, AX, Math.max(.6, LH), Math.max(.5, LV), HX, AX); m.fallback = true; return m;
+  };
+  if (!slug) return { H: HX, A: AX, HX, AX, XH, XA, onlyX: true, m: fallback() || undefined };
+  const all = await leagueEvents(slug, cs.map(c => String(c.team.id))).catch(() => []);
+  const done = all.filter(x => doneEv(x) && x.date < e.date);
   const [H, A] = cs.map(c => games(all, c.team.id, e.date));
-  if (done.length < 20 || H.length < 5 || A.length < 5) return { slug, H, A, all, HX, AX };
+  if (done.length < 20 || H.length < 5 || A.length < 5) {
+    const m = fallback();
+    return { slug, H: H.length ? H : HX, A: A.length ? A : AX, all, HX, AX, XH, XA, onlyX: !H.length && !A.length, m: m || undefined };
+  }
   const avg = w => done.reduce((t, x) => t + goals(side(x, w)), 0) / done.length;
-  return { slug, H, A, all, HX, AX, m: model(H, A, avg('home'), avg('away'), HX, AX) };
+  return { slug, H, A, all, HX, AX, XH, XA, m: model(H, A, avg('home'), avg('away'), HX, AX) };
 })().catch(x => { delete done_[e.id]; throw x; });
 
 // ---------- jegyzőkönyv (summary) ----------
@@ -535,7 +572,7 @@ ${g.join('')}</svg></div>`;
 }
 
 async function lineupHtml(e, c) {
-  const slug = c.r?.slug || e.slug; if (!slug) throw new Error('nincs bajnoki adat');
+  const slug = c.r?.slug || e.slug || 'all';
   const st = status(e).type.state, ids = [String(side(e, 'home').team.id), String(side(e, 'away').team.id)], ha = ['home', 'away'];
   const sm = await summary(slug, e.id, st, st === 'pre' ? 12e4 : 15e3).catch(() => null);
   const L = ids.map((id, i) => { const x = rosterOf(sm, id, ha[i]); return x && x.starters.length === 11 ? { ...x, off: true } : null; });
@@ -559,14 +596,15 @@ async function lineupHtml(e, c) {
 
 // ---------- lapok és szögletek ----------
 async function cardsCorners(e, r, ref) {
-  const { slug, H, A } = r;
-  if (!slug) return null;
+  const thin = !(r.H && r.H.length >= 6 && r.A && r.A.length >= 6);
+  const H = thin ? (r.HX || r.H || []) : r.H, A = thin ? (r.AX || r.A || []) : r.A, slug = (!thin && r.slug) || 'all';
+  if (!H.length || !A.length) return null;
   const ids = [side(e, 'home'), side(e, 'away')].map(c => String(c.team.id));
   // csapatonként: 6 saját pályán (hazai / vendég) játszott meccs + 4 a másik típusból
   const rows = await Promise.all([[H, true], [A, false]].map(async ([g, home], i) => {
     const pick = [...g.filter(x => x.home === home).slice(0, 6), ...g.filter(x => x.home !== home).slice(0, 4)];
     const res = await Promise.allSettled(pick.map(async x => {
-      const c = cardsOf(await summary(slug, x.id), ids[i]);
+      const c = cardsOf(await summary(x.slug || slug, x.id), ids[i]);
       return { split: x.home === home, y: c.me.y, tot: c.me.y + c.op.y, own: pts(c.me), cards: pts(c.me) + pts(c.op), won: c.me.w, lost: c.op.w, ctot: c.me.w + c.op.w };
     }));
     return res.flatMap(z => z.value ? [z.value] : []);
@@ -654,7 +692,7 @@ async function scan() {
     do {
       again = false;
       const rank = e => { const s = status(e).type.state, k = SCANS.indexOf(e.slug); return (k < 0 ? 20 : k < MAINS.length ? 0 : 10) + (s === 'post' ? 0 : s === 'in' ? 1 : 2); };
-      const todo = list.filter(e => e.slug && !evP[e.id]).sort((a, b) => rank(a) - rank(b)).slice(0, 150);
+      const todo = list.filter(e => !evP[e.id]).sort((a, b) => rank(a) - rank(b)).slice(0, 150);
       let i = 0;
       await Promise.all([0, 1, 2, 3].map(async () => { while (i < todo.length) { try { await evaluate(todo[i++]); } catch { } } }));
     } while (again);
@@ -788,7 +826,7 @@ async function openAnalysis(id) {
     const body = {
       s: '<p class="small">Statisztika betöltése…</p>',
       f: r.H || r.HX ? formTab(hn, an, r) : none,
-      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
+      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}` : none,
       t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team, '', verdict(e, x.team)) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
       l: '<div data-lt><p class="small">Tabella betöltése…</p></div>', c: '<div data-cards></div>', k: ''
     };
@@ -824,7 +862,7 @@ function formSummary(hn, an, r) {
 }
 function formTab(hn, an, r) {
   const H = r.H, A = r.A, XH = r.XH || [], XA = r.XA || [];
-  return `${H ? `<h3>Bajnoki forma</h3><div class="vs-l">${five(hn + ' otthon', H.filter(z => z.home))}${five(an + ' idegenben', A.filter(z => !z.home))}</div>` : ''}
+  return `${H && !r.onlyX ? `<h3>Bajnoki forma</h3><div class="vs-l">${five(hn + ' otthon', H.filter(z => z.home))}${five(an + ' idegenben', A.filter(z => !z.home))}</div>` : ''}
     <h3>Összesített forma (minden sorozat)</h3><div class="vs-l">${five(hn + ' otthon', XH.filter(z => z.home), 1)}${five(an + ' idegenben', XA.filter(z => !z.home), 1)}</div>
     <h3>Rúgott / kapott gólok összesítve</h3>${formSummary(hn, an, r)}
     <h3>Utolsó 5 mérkőzés – minden sorozat, hazai és vendég együtt</h3><div class="vs-l">${five(hn, XH, 1)}${five(an, XA, 1)}</div>
@@ -867,7 +905,7 @@ async function showCards(el) {
   box.innerHTML = '<p class="small">Meccsstatisztikák letöltése…</p>';
   try {
     const x = await goalsStage(e), z = await refData(e.id, true);
-    const cc = x.r.slug ? await cardsCorners(e, x.r, z) : null;
+    const cc = (x.r.H || x.r.HX) ? await cardsCorners(e, x.r, z) : null;
     const form = FB.isAdmin ? `<div class="vs-adm"><input data-rn placeholder="Játékvezető neve" value="${esc(z?.name || '')}"><input data-ra type="number" step="0.1" min="0" max="15" placeholder="Lapátlag / meccs" value="${z?.avg ?? ''}"><button type="button" data-save>Mentés</button><small data-msg></small></div>` : '';
     box.innerHTML = form + (cc ? cc.html : '<p>Nincs elég adat.</p>');
   } catch (x) { box.innerHTML = `<p>Nem sikerült (${esc(x.message)}).</p>`; }

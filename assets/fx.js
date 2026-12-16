@@ -70,42 +70,46 @@
   }, true);
 })();
 
-/* ===== Animált háttér: úszó fények és összekapcsolódó pontok (kép nélkül) ===== */
+/* ===== Animált háttér: finom, könnyű pontháló – csak asztali gépen ===== */
 (function () {
+  // telefon / érintőkijelző / csökkentett mozgás: nincs canvas (a CSS háttér elég, és nem eszi az akkut)
+  if (matchMedia('(max-width:900px), (hover:none) and (pointer:coarse), (prefers-reduced-motion: reduce)').matches) return;
   var c = document.createElement('canvas'), x = c.getContext('2d');
   if (!x) return;
   c.id = 'vganim'; c.setAttribute('aria-hidden', 'true');
-  c.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;pointer-events:none';
+  c.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:.85';
   document.body.prepend(c);
-  var still = matchMedia('(prefers-reduced-motion: reduce)').matches, w, h, pts = [];
-  var glows = [['56,189,248', .22, 0], ['99,102,241', .2, 2.1], ['45,212,191', .13, 4.2]];
+  var w, h, pts = [], raf = 0, last = 0, R2 = 110 * 110;
   function size() {
-    var r = Math.min(devicePixelRatio || 1, 2);
-    w = innerWidth; h = innerHeight; c.width = w * r; c.height = h * r; x.setTransform(r, 0, 0, r, 0, 0);
-    var n = Math.min(90, Math.round(w * h / 16000));
+    w = innerWidth; h = innerHeight; c.width = w; c.height = h;   // 1x felbontás: éles marad, de 4x kevesebb pixel
+    var n = Math.min(34, Math.round(w * h / 38000));
     pts = [];
-    for (var i = 0; i < n; i++) pts.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .35, vy: (Math.random() - .5) * .35 });
+    for (var i = 0; i < n; i++) pts.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .3, vy: (Math.random() - .5) * .3 });
   }
-  function draw(t) {
+  function draw() {
     x.clearRect(0, 0, w, h);
-    glows.forEach(function (g) {
-      var a = t / 9000 + g[2], px = w * (.5 + .38 * Math.cos(a)), py = h * (.45 + .35 * Math.sin(a * 1.3)), R = Math.max(w, h) * .45;
-      var gr = x.createRadialGradient(px, py, 0, px, py, R);
-      gr.addColorStop(0, 'rgba(' + g[0] + ',' + g[1] + ')'); gr.addColorStop(1, 'rgba(' + g[0] + ',0)');
-      x.fillStyle = gr; x.fillRect(0, 0, w, h);
-    });
-    x.fillStyle = 'rgba(255,212,170,.7)';
-    pts.forEach(function (p, i) {
+    x.fillStyle = 'rgba(255,212,170,.55)';
+    x.strokeStyle = 'rgba(255,178,100,.13)';
+    x.beginPath();
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
       p.x = (p.x + p.vx + w) % w; p.y = (p.y + p.vy + h) % h;
-      x.beginPath(); x.arc(p.x, p.y, 1.6, 0, 7); x.fill();
-      for (var j = i + 1; j < pts.length; j++) {
-        var q = pts[j], d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d < 130) { x.strokeStyle = 'rgba(255,178,100,' + (.22 * (1 - d / 130)) + ')'; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }
-      }
-    });
+      x.moveTo(p.x + 1.5, p.y); x.arc(p.x, p.y, 1.5, 0, 6.3);
+    }
+    x.fill();
+    x.beginPath();
+    for (var a = 0; a < pts.length; a++) for (var b = a + 1; b < pts.length; b++) {
+      var dx = pts[a].x - pts[b].x, dy = pts[a].y - pts[b].y;
+      if (dx * dx + dy * dy < R2) { x.moveTo(pts[a].x, pts[a].y); x.lineTo(pts[b].x, pts[b].y); }
+    }
+    x.stroke();
   }
-  function loop(t) { draw(t); requestAnimationFrame(loop); }
-  addEventListener('resize', function () { size(); if (still) draw(0); });
-  size();
-  if (still) draw(0); else requestAnimationFrame(loop);
+  function loop(t) {
+    raf = 0; if (document.hidden) return;
+    if (t - last >= 40) { last = t; draw(); }   // legfeljebb ~25 kép/mp
+    raf = requestAnimationFrame(loop);
+  }
+  var rt; addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(size, 200); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !raf) raf = requestAnimationFrame(loop); });
+  size(); raf = requestAnimationFrame(loop);
 })();

@@ -1,8 +1,9 @@
 // SpartansStats – meccslista és modellelemzés (adat: ESPN nem hivatalos felülete)
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const CORE = 'https://sports.core.api.espn.com/v2/sports/soccer/';
-const LIVE_MS = 3000;   // ennyi ms-onként kérdezi le a mai meccseket; a kijelzés közben másodpercenként frissül
+const LIVE_MS = 8000;   // (már a liveEvery() dönti el: élő meccsnél 8 mp, telefonon 15 mp, különben 30 mp)
 const root = document.getElementById('vs');
+const LITE = matchMedia('(max-width:900px), (hover:none) and (pointer:coarse)').matches;   // telefon: kevesebb háttérmunka
 const FB = window.vgStats;   // app.js adja át, csak jogosultnak
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const day = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Europe/Budapest' });
@@ -193,7 +194,8 @@ function rebuild() {
     prev[e.id] = n;
   });
 }
-let lastT = 0, lastP = 0, busy = false;
+let lastT = 0, lastP = 0, busy = false, lastDraw = 0, refreshed = false, pt = 0;
+const liveEvery = () => list.some(e => status(e).type.state === 'in') ? (LITE ? 15000 : 8000) : 30000;
 async function load(quiet) {
   const id = ++req, t = Date.now() + offset * 864e5;
   press(); if (!quiet) out.innerHTML = '<p class="small">Betöltés…</p>';
@@ -207,16 +209,16 @@ async function load(quiet) {
 async function tick() {
   if (document.hidden) return;
   const now = Date.now(), t = now + offset * 864e5;
-  const needT = now - lastT >= (offset === 0 ? LIVE_MS : 30000), needP = now - lastP >= 60000;
+  const needT = now - lastT >= (offset === 0 ? liveEvery() : 30000), needP = now - lastP >= 60000;
   if (!busy && (needT || needP)) {
     busy = true; const my = req;
     try {
       await Promise.all([needT && pullDay(t), needP && pullDay(t - 864e5)]);
       if (needT) lastT = Date.now(); if (needP) lastP = Date.now();
-      if (my === req) { rebuild(); scan(); }
+      if (my === req) { rebuild(); scan(); refreshed = true; }
     } catch { } finally { busy = false; }
   }
-  if (list.length) draw();
+  if (list.length) { if (refreshed || now - lastDraw >= 5000) { refreshed = false; lastDraw = now; draw(); } else patch(); }
 }
 
 // ---------- sor kirajzolása ----------
@@ -276,9 +278,9 @@ function draw(force) {
   });
   out.innerHTML = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0], 'hu')).map(([name, ev]) => `<details class="vs-card" data-lg="${esc(name)}"${s || opened.has(name) ? ' open' : ''}><summary><span>${esc(name)}</span><small>${ev.length}</small></summary>${ev.map(e => `<details data-id="${esc(e.id)}"><summary></summary><div class="vs-d">Elemzés készül…</div></details>`).join('')}</details>`).join('') || '<p class="small">Nincs ilyen meccs.</p>';
   out.querySelectorAll('details[data-id]').forEach(d => { const box = keep[d.dataset.id]; if (box) { d.open = true; d.dataset.done = 1; d.querySelector('.vs-d').replaceWith(box); } });
-  out.querySelectorAll('.vs-card').forEach(d => d.ontoggle = () => d.open ? opened.add(d.dataset.lg) : opened.delete(d.dataset.lg));
+  out.querySelectorAll('.vs-card').forEach(d => d.ontoggle = () => { if (d.open) { opened.add(d.dataset.lg); clearTimeout(pt); pt = setTimeout(() => patch(true), 250); } else opened.delete(d.dataset.lg); });
   out.querySelectorAll('details[data-id]').forEach(d => d.ontoggle = () => d.open && !d.dataset.done && detail(d));
-  patch();
+  patch(true);
 }
 let lastTop = '';
 function topHtml() {
@@ -286,13 +288,20 @@ function topHtml() {
     .sort((a, b) => b.t.v - a.t.v).filter((z, i, all) => all.findIndex(y => y.e === z.e) === i).slice(0, 4);
   return top.length ? `<div class="vs-top"><h2>A NAP TIPPJEI</h2>${top.map(({ e, t }) => `<button type="button" class="vs-tt" data-go="${esc(e.id)}"><span>${esc(hm(e.date))} ${esc(side(e, 'home').team.displayName)} – ${esc(side(e, 'away').team.displayName)}</span><small><em>${esc(t.txt)}</em></small><b>${t.v}%</b></button>`).join('')}</div>` : '';
 }
-function patch() {
-  const th = topHtml(); if (th !== lastTop) { lastTop = th; topEl.innerHTML = th; }
+let lastFull = 0;
+// másodpercenként csak az élő meccsek sorai frissülnek; az összes sor 15 másodpercenként (vagy kérésre)
+function patch(full) {
+  const now = Date.now(), all = full || now - lastFull > 15000; if (all) lastFull = now;
+  if (all) { const th = topHtml(); if (th !== lastTop) { lastTop = th; topEl.innerHTML = th; } }
   out.querySelectorAll('details[data-id]').forEach(d => {
     const e = byId[d.dataset.id]; if (!e) return;
+    if (!all) {
+      if (status(e).type.state !== 'in' && !((flash[e.id] || 0) > now)) return;
+      const card = d.parentElement; if (card && card.classList.contains('vs-card') && !card.open) return;
+    }
     const sm = d.firstElementChild, h = sumHtml(e);
     if (shtml.get(sm) !== h) { sm.innerHTML = h; shtml.set(sm, h); }
-    d.classList.toggle('goal', (flash[e.id] || 0) > Date.now());
+    d.classList.toggle('goal', (flash[e.id] || 0) > now);
     if (d.open && d.dataset.done) livePanel(d, e);
   });
   liveDlg();
@@ -381,9 +390,9 @@ async function fullSchedule(id) {
   const found = {}; let ok = 0;
   const add = r => { if (r.status === 'fulfilled') { ok++; (r.value || []).forEach(x => found[x.id] = x); } };
   add((await Promise.allSettled([schedule('all', id)]))[0]);
-  if (Object.values(found).filter(doneEv).length < 12) {
+  if (Object.values(found).filter(doneEv).length < 8) {
     const y = new Date().getFullYear();
-    (await Promise.allSettled([y, y - 1].map(z => schedS('all', id, z)))).forEach(add);
+    (await Promise.allSettled([schedS('all', id, y - 1)])).forEach(add);
   }
   if (!ok) throw new Error('nem érhető el a menetrend');
   return Object.values(found);
@@ -693,9 +702,10 @@ async function scan() {
     do {
       again = false;
       const rank = e => { const s = status(e).type.state, k = SCANS.indexOf(e.slug); return (k < 0 ? 20 : k < MAINS.length ? 0 : 10) + (s === 'post' ? 0 : s === 'in' ? 1 : 2); };
-      const todo = list.filter(e => !evP[e.id]).sort((a, b) => rank(a) - rank(b)).slice(0, 150);
+      const todo = list.filter(e => e.slug && !evP[e.id] && (!LITE || SCANS.indexOf(e.slug) > -1 && SCANS.indexOf(e.slug) < 12)).sort((a, b) => rank(a) - rank(b)).slice(0, LITE ? 24 : 60);
+      const idle = () => new Promise(r => 'requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 60));
       let i = 0;
-      await Promise.all([0, 1, 2, 3].map(async () => { while (i < todo.length) { try { await evaluate(todo[i++]); } catch { } } }));
+      await Promise.all([0, 1].map(async () => { while (i < todo.length && !document.hidden) { try { await evaluate(todo[i++]); } catch { } await idle(); } }));
     } while (again);
   } finally { scanning = false; }
 }

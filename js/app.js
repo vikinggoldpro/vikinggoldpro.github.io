@@ -132,6 +132,7 @@ function layout() {
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
     tippek: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     vikingstats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    kosarstats: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/>',
     updates: '<path d="M4 4h16v13H8l-4 4z"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     contact: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
@@ -147,7 +148,7 @@ function layout() {
     moon: '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
     legal: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h5"/>'
   };
-  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'SpartansStats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
+  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'SpartansStats'], ['kosarstats', '/kosarstats', 'Kosár Stats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
     .concat(user && (adminFlag || (profile && profile.vip)) ? [['vip', '/vip', 'VIP Klub']] : [])
     .concat([['contact', '/elerhetosegek', 'Elérhetőségek'], ['safe', '/felelos-jatek', 'Felelős játék'], ['legal', '/jogi', 'ÁSZF és adatkezelés']])
     .concat(user ? [['settings', '/beallitasok', 'Beállítások']] : []);
@@ -1391,7 +1392,7 @@ function statsPage() {
   const ok = isAdmin() || (user && profile && profile.stats && !profile.disabled && user.emailVerified);
   if (!ok) { $('#main').innerHTML = infoView('🔒', 'SpartansStats zárolva', 'Ehhez SpartansStats rang kell. A rangot az admin adja.'); return; }
   window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin() };
-  vgImp('/js/vikingstats.js').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
+  vgImp(page === 'kosarstats' ? '/js/kosarstats.js' : '/js/vikingstats.js').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
 }
 
 async function start(u) {
@@ -1409,7 +1410,7 @@ async function start(u) {
   else if (page === 'home') homePage();
   else if (page === 'settings') settingsPage();
   else if (page === 'members') membersPage();
-  else if (page === 'vikingstats') statsPage();
+  else if (page === 'vikingstats' || page === 'kosarstats') statsPage();
   else if (page === 'legal') legalPage();
   else if (page === 'updates' || page === 'chat') loadCommunity();
   if (user && profile && !profile.disabled && (user.emailVerified || isAdmin())) {

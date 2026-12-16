@@ -627,46 +627,53 @@ async function cardsCorners(e, r, ref) {
   const chips = (m, k, thr) => `<div class="vs-chips">${m.slice(0, 5).map(x => isNaN(x[k]) ? '<span>–</span>' : `<span${x[k] >= thr ? ' class="hi"' : ''}>${x[k]}</span>`).join('') || '<span>–</span>'}</div>`;
   const hitTxt = (m, k, ls) => { const v = m.filter(x => !isNaN(x[k])); return v.length ? ls.map(l => `${fl(l)} felett: ${v.filter(x => x[k] > l).length}/${v.length}`).join(', ') : 'nincs adat'; };
 
-  // várható sárga lapok: a csapatok saját sárgái + a meccsek összes sárgája, a bíró átlagával keverve
+  // legjobb vonal: a modell és a korábbi meccsek egyetértenek, és a valószínűség nem "túl szép"
+  // (a 80% fölötti tipp ára 1,25 alatti, és ott a modell a legmagabiztosabb – az ilyen vonalak buknak a leggyakrabban)
+  const pickLine = (c, minV, maxV) => {
+    const ok = c.filter(x => !x.gap && x.v >= minV); if (!ok.length) return null;
+    const mid = ok.filter(x => x.v <= maxV);
+    return (mid.length ? mid.sort((p, q) => q.v - p.v) : ok.sort((p, q) => p.v - q.v))[0];
+  };
+
+  // várható sárga lapok: a csapatok saját sárgái + a meccsek összes sárgája; bíróval 60% bíró / 40% csapatok
   const yel = [avg(hs5, 'y'), avg(as5, 'y')], tots = [avg(hs5, 'tot'), avg(as5, 'tot')];
-  // a beírt bírói átlag 60%, a két csapat meccsei 40%
-  const Ey = ref ? .6 * ref.avg + .4 * ((yel[0] + yel[1]) / 2 + (tots[0] + tots[1]) / 4) : NaN;
+  const teamE = (yel[0] + yel[1]) / 2 + (tots[0] + tots[1]) / 4;
+  const YP = 4.3;   // átlagos sárgalapszám / meccs – kevés adatnál ide húzzuk vissza a becslést
+  const Ey = ref ? .6 * ref.avg + .4 * (isNaN(teamE) ? ref.avg : teamE) : isNaN(teamE) ? NaN : YP + .7 * (teamE - YP);
   const known = [...hs5, ...as5].map(x => x.tot).filter(n => !isNaN(n));
   const cand = [], LINES = [2.5, 3.5, 4.5, 5.5, 6.5];
-  // a bíró átlaga és a csapatok meccsei nagyon eltérnek -> bizonytalan meccs, nem adunk tippet
-  const refGap = ref && !isNaN(yel[0] + yel[1] + tots[0] + tots[1]) && Math.abs(ref.avg - ((yel[0] + yel[1]) / 2 + (tots[0] + tots[1]) / 4)) > 1.6;
-  if (!isNaN(Ey) && !refGap) LINES.forEach(L => {
-    const po = nbOver(Ey, L, 1.6), ho = known.length >= 8 ? known.filter(n => n > L).length / known.length : NaN;
+  const refGap = ref && !isNaN(teamE) && Math.abs(ref.avg - teamE) > 2.4;   // a bíró és a csapatok nagyon mást mutatnak
+  if (!isNaN(Ey) && !refGap) LINES.filter(L => Math.abs(L - Ey) <= 1.6).forEach(L => {
+    const po = nbOver(Ey, L, 1.6), ho = known.length >= 6 ? known.filter(n => n > L).length / known.length : NaN;
     [['over', po, ho, 'Több mint'], ['under', 1 - po, 1 - ho, 'Kevesebb mint']].forEach(([dir, pm, he, nm]) => {
-      const v = Math.min(88, Math.round(100 * (isNaN(he) ? pm * .85 : .6 * pm + .4 * he)));
-      cand.push({ dir, line: L, v, he, name: `${nm} ${fl(L)} sárga lap`, txt: `${nm} ${fl(L)} sárga lap`, gap: isNaN(he) || Math.abs(pm - he) > .18 || he < .6 });
+      const v = Math.min(ref ? 85 : 78, Math.round(100 * (isNaN(he) ? pm * .85 : (ref ? .6 : .5) * pm + (ref ? .4 : .5) * he)));
+      cand.push({ dir, line: L, v, he, name: `${nm} ${fl(L)} sárga lap`, gap: isNaN(he) || Math.abs(pm - he) > .25 || he < .55 });
     });
   });
-  // csak biztos tipp: a modell és a korábbi meccsek is egyetértenek; a legbiztosabb vonalat adjuk
-  const okC = cand.filter(c => !c.gap && c.v >= 72);
-  const yTip = known.length >= 8 ? okC.sort((x, y) => y.v - x.v)[0] || null : null;
+  const yTip = known.length >= 6 ? pickLine(cand, ref ? 62 : 60, 80) : null;
 
-  // szöglet (változatlan modell)
+  // szöglet: a modell (hazai/vendég szögletek + kapott szögletek), de a becslést a ligaátlag felé húzzuk
+  // (6–12 meccsből az átlag zajos, a szélsőséges becslések visszahúzódnak az átlag felé)
   const w = [avg(hs, 'won'), avg(as, 'won')];
   const model_ = (w[0] + avg(hs, 'lost') + w[1] + avg(as, 'lost')) / 2;
   const half = (avg(both, 'won') + avg(both, 'lost')) / 2;
   const adj = w[0] > half && w[1] > half ? .5 : w[0] < half && w[1] < half ? -1 : 0;
-  const C = .7 * model_ + .3 * (avg(h.slice(0, 5), 'won') + avg(h.slice(0, 5), 'lost') + avg(a.slice(0, 5), 'won') + avg(a.slice(0, 5), 'lost')) / 2 + adj;
+  const C0 = .7 * model_ + .3 * (avg(h.slice(0, 5), 'won') + avg(h.slice(0, 5), 'lost') + avg(a.slice(0, 5), 'won') + avg(a.slice(0, 5), 'lost')) / 2 + adj;
+  const C = isNaN(C0) ? NaN : 10 + .65 * (C0 - 10);
   const knownC = [...hs, ...as].map(x => x.ctot).filter(n => !isNaN(n)), candC = [];
-  if (!isNaN(C)) [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5].forEach(L => {
-    const po = nbOver(C, L, 1.35), ho = knownC.length >= 10 ? knownC.filter(n => n > L).length / knownC.length : NaN;
+  if (!isNaN(C)) [7.5, 8.5, 9.5, 10.5, 11.5, 12.5].filter(L => Math.abs(L - C) <= 2.6).forEach(L => {
+    const po = nbOver(C, L, 1.6), ho = knownC.length >= 8 ? knownC.filter(n => n > L).length / knownC.length : NaN;
     [['over', po, ho, 'Több mint'], ['under', 1 - po, 1 - ho, 'Kevesebb mint']].forEach(([dir, pm, he, nm]) => {
-      candC.push({ dir, line: L, he, v: Math.min(88, Math.round(100 * (isNaN(he) ? pm * .85 : .55 * pm + .45 * he))), name: `${nm} ${fl(L)} szöglet`, gap: isNaN(he) || Math.abs(pm - he) > .18 || he < .6 });
+      candC.push({ dir, line: L, he, v: Math.min(85, Math.round(100 * (isNaN(he) ? pm * .85 : .55 * pm + .45 * he))), name: `${nm} ${fl(L)} szöglet`, gap: isNaN(he) || Math.abs(pm - he) > .25 || he < .55 });
     });
   });
-  const okCC = candC.filter(c => !c.gap && c.v >= 72);
-  const cTip = knownC.length >= 10 ? okCC.sort((x, y) => y.v - x.v)[0] || null : null;
+  const cTip = knownC.length >= 8 ? pickLine(candC, 62, 80) : null;
   const t = z => z && { txt: z.name, v: z.v };
   const hist = z => z && !isNaN(z.he) ? ` · utóbbi meccsek: ${Math.round(100 * z.he)}%-ban` : '';
   let act = null;   // befejezett meccsnél a tényleges lapok / szögletek
   if (isFinal(e)) try { const c = cardsOf(await summary(slug, e.id), ids[0]); act = { y: c.me.y + c.op.y, c: c.me.w + c.op.w }; } catch { }
   const vd = (z, v) => z && act && !isNaN(v) ? (z.dir === 'over' ? v > z.line : v < z.line) : null;
-  const html = `${tipBox('SÁRGALAP FŐTIPP', t(yTip), ref ? `${esc(ref.name)}: ${ref.avg} lap / meccs. Várható sárga: ${f(Ey)}${hist(yTip)}` : 'A bíró neve és lapátlaga még nincs beírva.', vd(yTip, act?.y))}
+  const html = `${tipBox('SÁRGALAP FŐTIPP', t(yTip), (ref ? `${esc(ref.name)}: ${ref.avg} lap / meccs. ` : 'Bíró nélkül, a két csapat utolsó meccsei alapján. ') + `Várható sárga: ${f(Ey)}${hist(yTip)}${yTip ? '' : ' · nincs elég biztos tipp'}`, vd(yTip, act?.y))}
     ${line('sárga lap / meccs (utolsó 5)', ...yel)}
     ${tipBox('SZÖGLET FŐTIPP', t(cTip), `Várható szöglet: ${f(C)}${hist(cTip)}${cTip ? '' : ' · nincs elég biztos tipp'}`, vd(cTip, act?.c))}${line('kiharcolt szöglet', ...w)}`;
   return { html };

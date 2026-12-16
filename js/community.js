@@ -43,7 +43,7 @@ async function sendDiscord(d, author) {
   } catch (e) { return false; }
 }
 
-const AV_COLORS = ['#0284c7', '#6366f1', '#0d9488', '#be123c', '#b45309', '#7c3aed', '#15803d', '#c2410c'];
+const AV_COLORS = ['#0284c7', '#6366f1', '#0d9488', '#be5f12', '#b45309', '#7c3aed', '#15803d', '#c25e0c'];
 const colorOf = s => { let h = 0; s = String(s || '?'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return AV_COLORS[Math.abs(h) % AV_COLORS.length]; };
 const picOf = p => (p && typeof p.avatar === 'string' && p.avatar.startsWith('data:image/')) ? p.avatar : '';
 

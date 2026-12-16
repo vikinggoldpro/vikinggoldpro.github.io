@@ -165,7 +165,7 @@ function layout() {
 <button class="sb-open" id="sbOpen" aria-label="Menü" aria-expanded="false">${ic('<path d="M4 6h16M4 12h16M4 18h16"/>')}</button>
 <div class="sb-scrim" id="sbScrim"></div>
 <aside class="sb" id="sb" aria-label="Fő navigáció">
-  <a class="sb-brand" href="/"><img src="/assets/logo.svg" alt="Spartans Gold" width="36" height="36"><div><b>Spartans Gold</b><small>Irányítópult</small></div></a>
+  <a class="sb-brand" href="/"><img src="/assets/logo.webp" alt="Spartans Gold" width="44" height="44" decoding="async"><div><b>Spartans Gold</b><small>Irányítópult</small></div></a>
   <div class="sb-scroll">
     ${isAdmin() ? `<div class="sb-h">Admin</div><nav class="sb-nav adm-nav"><a href="/tagkezeles" class="${isOn('members', '/tagkezeles') ? 'on' : ''}">${ic(IC.users)}<span>Tagkezelés</span></a></nav>` : ''}
     <div class="sb-h">Főmenü</div>

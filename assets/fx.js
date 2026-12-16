@@ -94,13 +94,13 @@
       gr.addColorStop(0, 'rgba(' + g[0] + ',' + g[1] + ')'); gr.addColorStop(1, 'rgba(' + g[0] + ',0)');
       x.fillStyle = gr; x.fillRect(0, 0, w, h);
     });
-    x.fillStyle = 'rgba(255,170,170,.7)';
+    x.fillStyle = 'rgba(255,212,170,.7)';
     pts.forEach(function (p, i) {
       p.x = (p.x + p.vx + w) % w; p.y = (p.y + p.vy + h) % h;
       x.beginPath(); x.arc(p.x, p.y, 1.6, 0, 7); x.fill();
       for (var j = i + 1; j < pts.length; j++) {
         var q = pts[j], d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d < 130) { x.strokeStyle = 'rgba(255,100,100,' + (.22 * (1 - d / 130)) + ')'; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }
+        if (d < 130) { x.strokeStyle = 'rgba(255,178,100,' + (.22 * (1 - d / 130)) + ')'; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }
       }
     });
   }

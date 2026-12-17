@@ -132,7 +132,6 @@ function layout() {
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
     tippek: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     vikingstats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-    kosarstats: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/>',
     updates: '<path d="M4 4h16v13H8l-4 4z"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     contact: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
@@ -1392,24 +1391,7 @@ function statsPage() {
   const ok = isAdmin() || (user && profile && profile.stats && !profile.disabled && user.emailVerified);
   if (!ok) { $('#main').innerHTML = infoView('🔒', 'SpartansStats zárolva', 'Ehhez SpartansStats rang kell. A rangot az admin adja.'); return; }
   window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin() };
-  const V = '?v=20261217a', fb = $('#vs');
-  const bk = document.createElement('div'); bk.className = 'vs'; bk.id = 'vs-bk'; bk.hidden = true; fb.after(bk);
-  const sw = document.createElement('div'); sw.className = 'vs vs-sw';
-  sw.innerHTML = '<div class="vs-sp" role="group" aria-label="Sportág"><button type="button" data-sp="foci">⚽ Labdarúgás</button><button type="button" data-sp="kosar">🏀 Kosárlabda</button></div>';
-  fb.before(sw);
-  document.head.insertAdjacentHTML('beforeend', '<style>.vs-sw{padding-bottom:0!important;max-width:760px}.vs-sp{display:flex;gap:8px}.vs-sp button{flex:1;padding:12px 8px;border-radius:12px;border:1px solid rgba(194,192,189,.2);background:rgba(10,15,37,.92);color:#aca9a6;font:700 .95rem Inter,sans-serif;cursor:pointer}.vs-sp button[aria-pressed=true]{background:#ff8a1f;border-color:#ff8a1f;color:#fff}</style>');
-  const loaded = {}, files = { foci: '/js/vikingstats.js', kosar: '/js/kosarstats.js' };
-  const pick = sp => {
-    try { localStorage.setItem('vg_sport', sp); } catch (e) { }
-    try { const u = new URL(location.href); u.searchParams.set('sport', sp); history.replaceState(null, '', u); } catch (e) { }
-    fb.hidden = sp !== 'foci'; bk.hidden = sp !== 'kosar';
-    sw.querySelectorAll('[data-sp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sp === sp));
-    if (!loaded[sp]) loaded[sp] = vgImp(files[sp] + V).catch(e => { (sp === 'kosar' ? bk : fb).innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
-  };
-  sw.onclick = ev => { const b = ev.target.closest('[data-sp]'); if (b) pick(b.dataset.sp); };
-  let sp = page === 'kosarstats' ? 'kosar' : 'foci';
-  try { const q = new URLSearchParams(location.search).get('sport'), m = localStorage.getItem('vg_sport'); sp = q === 'kosar' || q === 'foci' ? q : (page === 'kosarstats' ? 'kosar' : (m === 'kosar' || m === 'foci' ? m : sp)); } catch (e) { }
-  pick(sp);
+  vgImp('/js/vikingstats.js?v=20261217b').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
 }
 
 async function start(u) {
@@ -1427,7 +1409,7 @@ async function start(u) {
   else if (page === 'home') homePage();
   else if (page === 'settings') settingsPage();
   else if (page === 'members') membersPage();
-  else if (page === 'vikingstats' || page === 'kosarstats') statsPage();
+  else if (page === 'vikingstats') statsPage();
   else if (page === 'legal') legalPage();
   else if (page === 'updates' || page === 'chat') loadCommunity();
   if (user && profile && !profile.disabled && (user.emailVerified || isAdmin())) {

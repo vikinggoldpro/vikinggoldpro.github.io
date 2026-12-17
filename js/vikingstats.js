@@ -436,11 +436,11 @@ const analyze = e => done_[e.id] ||= (async () => {
   const cross = crossDiv(HX, AX);   // különböző osztályú csapatok: a formájuk nem hasonlítható össze
   // tartalék: nincs elég bajnoki adat -> a modell az összesített (minden sorozatos) formából számol
   const fallback = () => {
-    if (HX.length < 5 || AX.length < 5) return null;
+    if (HX.length < 8 || AX.length < 8) return null;   // kevés adatból nem számolunk
     const seen = {}; [...HX, ...AX].forEach(g => seen[g.id] = g);
     const gs = Object.values(seen), n = gs.length;
     const LH = (gs.reduce((t, g) => t + (g.home ? g.gf : g.ga), 0) + 1.4 * 5) / (n + 5), LV = (gs.reduce((t, g) => t + (g.home ? g.ga : g.gf), 0) + 1.15 * 5) / (n + 5);
-    const m = model(HX, AX, Math.max(.6, LH), Math.max(.5, LV), HX, AX, cross); m.fallback = true; return m;
+    const m = model(HX, AX, Math.max(.6, LH), Math.max(.5, LV), HX, AX, true); m.fallback = true; return m;   // bajnoki viszonyítás nélkül (kupa / kevés adat) győzelmi tipp nincs
   };
   if (!slug) return { H: HX, A: AX, HX, AX, XH, XA, onlyX: true, m: fallback() || undefined };
   const all = await leagueEvents(slug, cs.map(c => String(c.team.id))).catch(() => []);
@@ -916,7 +916,7 @@ async function openAnalysis(id) {
     const body = {
       s: '<p class="small">Statisztika betöltése…</p>',
       f: r.H || r.HX ? formTab(hn, an, r) : none,
-      g: m ? `${m.cross ? '<p class="small">⚠️ A két csapat különböző osztályban játszik, a bajnoki formájuk nem hasonlítható össze, ezért győzelmi, eredmény és csapatgól tippet nem adok, csak gólszám-piacot.</p>' : scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}<p class="small vs-odnote">Az odds tájékoztató jellegű, a fogadóirodák saját oddsa eltérhet. A „fair” odds a modell valószínűségéből számolt érték (100 / %).</p>` : none,
+      g: m ? `${m.cross ? '<p class="small">⚠️ A két csapat bajnoki formája nem hasonlítható össze megbízhatóan (különböző osztály, kupameccs vagy kevés adat), ezért győzelmi, eredmény és csapatgól tippet nem adok, csak gólszám-piacot.</p>' : scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}<p class="small vs-odnote">Az odds tájékoztató jellegű, a fogadóirodák saját oddsa eltérhet. A „fair” odds a modell valószínűségéből számolt érték (100 / %).</p>` : none,
       t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team, '', verdict(e, x.team)) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
       l: '<div data-lt><p class="small">Tabella betöltése…</p></div>', c: '<div data-cards></div>', k: ''
     };

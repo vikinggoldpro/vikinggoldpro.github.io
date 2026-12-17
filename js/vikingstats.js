@@ -207,7 +207,7 @@ async function load(quiet) {
 }
 // másodpercenként: a mai nap LIVE_MS-onként, az előző nap percenként frissül, a kijelzés minden másodpercben
 async function tick() {
-  if (document.hidden || root.hidden) return;
+  if (document.hidden) return;
   const now = Date.now(), t = now + offset * 864e5;
   const needT = now - lastT >= (offset === 0 ? liveEvery() : 30000), needP = now - lastP >= 60000;
   if (!busy && (needT || needP)) {
@@ -371,8 +371,16 @@ function model(H, A, LH, LV, XH = [], XA = []) {
   const top3 = rows.slice(0, 3), diff = 100 - top3.reduce((s, r) => s + r.v, 0);
   top3.reduce((a, b) => b.v > a.v ? b : a).v += diff;
   const best = grp => {
-    const cand = rows.filter(r => !!r.grp === grp && !r.res && r.st === 'megfelel' && r.ep >= r.min - 8).sort((a, b) => (b.v - b.min) - (a.v - a.min));
-    return cand.filter(r => (cand[0].v - cand[0].min) - (r.v - r.min) <= 2).sort((a, b) => b.v - a.v)[0];
+    const ok = r => r.st === 'megfelel' && r.ep >= r.min - 8;
+    const pick = cand => {   // a legnagyobb tartalékú tipp; hasonló tartalék esetén a valószínűbb
+      cand = cand.sort((a, b) => (b.v - b.min) - (a.v - a.min)); if (!cand.length) return undefined;
+      return cand.filter(r => (cand[0].v - cand[0].min) - (r.v - r.min) <= 2).sort((a, b) => b.v - a.v)[0];
+    };
+    const base = rows.filter(r => !!r.grp === grp && !r.res && ok(r));
+    if (grp) return pick(base);
+    // főtipp: győzelem (1 / 2), Több/Kevesebb 2,5 / 3,5, BTTS stb.; a "mindig bejövő" Több mint 1,5 és Kevesebb mint 3,5 csak végszükségben
+    const wide = rows.filter(r => !r.grp && (!r.res || /^(Hazai győzelem|Vendéggyőzelem)/.test(r.name)) && ok(r) && !/^(Több mint 1,5 gól|Kevesebb mint 3,5 gól)$/.test(r.name));
+    return pick(wide.length ? wide : base);
   };
   const wins = rows.filter(r => /^(Hazai győzelem|Vendéggyőzelem)/.test(r.name) && r.st === 'megfelel').sort((a, b) => b.v - a.v);
   const resTip = wins[0] && wins[0].v >= 55 ? wins[0] : rows.filter(r => r.res === 1 && r.st === 'megfelel' && !/^Döntetlen/.test(r.name)).sort((a, b) => (b.v - b.min) - (a.v - a.min))[0];
@@ -681,7 +689,7 @@ async function cardsCorners(e, r, ref) {
 
 // ---------- tippek kiértékelése (automatikus) ----------
 const E = {}, gsP = {}, evP = {};
-const tn = (n, hn, an) => n.replace(/^Hazai/, hn).replace(/^Vendég/, an);
+const tn = (n, hn, an) => n.replace(/^Hazai győzelem/, hn + ' győzelem').replace(/^Vendéggyőzelem/, an + ' győzelem').replace(/^Hazai/, hn).replace(/^Vendég/, an);
 const goalsStage = e => gsP[e.id] ||= (async () => {
   const x = E[e.id] ||= {}, r = x.r = await analyze(e);
   const hn = side(e, 'home').team.displayName, an = side(e, 'away').team.displayName;
@@ -693,8 +701,7 @@ const goalsStage = e => gsP[e.id] ||= (async () => {
       .sort((a, b) => (b.v - b.min) - (a.v - a.min))[0];
     const cb = m.comboTip;
     if (cb && cb.ep >= cb.min - 8 && (!m.tip || pr((i, j) => m.tip.f(i, j) && cb.f(i, j)) / pr(cb.f) >= .65)) x.combo = { txt: tn(cb.name, hn, an), key: cb.name, v: cb.v, f: cb.f };
-    if (m.tip) x.main = { txt: m.tip.name, key: m.tip.name, v: m.tip.v, f: m.tip.f };
-    if (m.resTip) x.res = { txt: tn(m.resTip.name, hn, an), key: m.resTip.name, v: m.resTip.v, f: m.resTip.f };
+    if (m.tip) x.main = { txt: tn(m.tip.name, hn, an), key: m.tip.name, v: m.tip.v, f: m.tip.f };
     if (m.teamTip) x.team = { txt: tn(m.teamTip.name, hn, an), key: m.teamTip.name, v: m.teamTip.v, f: m.teamTip.f };
   }
   x.ready = true; return x;
@@ -904,7 +911,7 @@ async function openAnalysis(id) {
     const body = {
       s: '<p class="small">Statisztika betöltése…</p>',
       f: r.H || r.HX ? formTab(hn, an, r) : none,
-      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${x.res ? tipBox('EREDMÉNY TIPP', x.res, '1X2 / kettős esély – a modell legbiztosabb választása', verdict(e, x.res)) : ''}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}<p class="small vs-odnote">Az odds tájékoztató jellegű, a fogadóirodák saját oddsa eltérhet. A „fair” odds a modell valószínűségéből számolt érték (100 / %).</p>` : none,
+      g: m ? `${scoreBox(m)}${tipBox('FŐTIPP', x.main, m.fallback ? 'Összesített (minden sorozat) forma alapján – a bajnokságból kevés adat van' : m.useX ? 'Bajnoki + összesített (minden sorozat) forma alapján' : 'Csak bajnoki forma alapján', verdict(e, x.main))}${tipBox('KOMBI TIPP', x.combo, '', verdict(e, x.combo))}<div class="vs-xg"><div><strong>${m.lh.toFixed(2)}</strong>${hn} várható gól</div><div><strong>${m.la.toFixed(2)}</strong>${an} várható gól</div></div>${keyStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home))}<p class="small vs-odnote">Az odds tájékoztató jellegű, a fogadóirodák saját oddsa eltérhet. A „fair” odds a modell valószínűségéből számolt érték (100 / %).</p>` : none,
       t: m ? tipBox('CSAPATGÓL FŐTIPP', x.team, '', verdict(e, x.team)) + goalStats(hn, an, r.H.filter(z => z.home), r.A.filter(z => !z.home)) : none,
       l: '<div data-lt><p class="small">Tabella betöltése…</p></div>', c: '<div data-cards></div>', k: ''
     };

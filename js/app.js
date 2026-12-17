@@ -148,7 +148,7 @@ function layout() {
     moon: '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
     legal: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h5"/>'
   };
-  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'SpartansStats'], ['kosarstats', '/kosarstats', 'Kosár Stats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
+  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'SpartansStats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
     .concat(user && (adminFlag || (profile && profile.vip)) ? [['vip', '/vip', 'VIP Klub']] : [])
     .concat([['contact', '/elerhetosegek', 'Elérhetőségek'], ['safe', '/felelos-jatek', 'Felelős játék'], ['legal', '/jogi', 'ÁSZF és adatkezelés']])
     .concat(user ? [['settings', '/beallitasok', 'Beállítások']] : []);
@@ -1392,7 +1392,24 @@ function statsPage() {
   const ok = isAdmin() || (user && profile && profile.stats && !profile.disabled && user.emailVerified);
   if (!ok) { $('#main').innerHTML = infoView('🔒', 'SpartansStats zárolva', 'Ehhez SpartansStats rang kell. A rangot az admin adja.'); return; }
   window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin() };
-  vgImp(page === 'kosarstats' ? '/js/kosarstats.js' : '/js/vikingstats.js').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
+  const V = '?v=20261217a', fb = $('#vs');
+  const bk = document.createElement('div'); bk.className = 'vs'; bk.id = 'vs-bk'; bk.hidden = true; fb.after(bk);
+  const sw = document.createElement('div'); sw.className = 'vs vs-sw';
+  sw.innerHTML = '<div class="vs-sp" role="group" aria-label="Sportág"><button type="button" data-sp="foci">⚽ Labdarúgás</button><button type="button" data-sp="kosar">🏀 Kosárlabda</button></div>';
+  fb.before(sw);
+  document.head.insertAdjacentHTML('beforeend', '<style>.vs-sw{padding-bottom:0!important;max-width:760px}.vs-sp{display:flex;gap:8px}.vs-sp button{flex:1;padding:12px 8px;border-radius:12px;border:1px solid rgba(194,192,189,.2);background:rgba(10,15,37,.92);color:#aca9a6;font:700 .95rem Inter,sans-serif;cursor:pointer}.vs-sp button[aria-pressed=true]{background:#ff8a1f;border-color:#ff8a1f;color:#fff}</style>');
+  const loaded = {}, files = { foci: '/js/vikingstats.js', kosar: '/js/kosarstats.js' };
+  const pick = sp => {
+    try { localStorage.setItem('vg_sport', sp); } catch (e) { }
+    try { const u = new URL(location.href); u.searchParams.set('sport', sp); history.replaceState(null, '', u); } catch (e) { }
+    fb.hidden = sp !== 'foci'; bk.hidden = sp !== 'kosar';
+    sw.querySelectorAll('[data-sp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sp === sp));
+    if (!loaded[sp]) loaded[sp] = vgImp(files[sp] + V).catch(e => { (sp === 'kosar' ? bk : fb).innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
+  };
+  sw.onclick = ev => { const b = ev.target.closest('[data-sp]'); if (b) pick(b.dataset.sp); };
+  let sp = page === 'kosarstats' ? 'kosar' : 'foci';
+  try { const q = new URLSearchParams(location.search).get('sport'), m = localStorage.getItem('vg_sport'); sp = q === 'kosar' || q === 'foci' ? q : (page === 'kosarstats' ? 'kosar' : (m === 'kosar' || m === 'foci' ? m : sp)); } catch (e) { }
+  pick(sp);
 }
 
 async function start(u) {

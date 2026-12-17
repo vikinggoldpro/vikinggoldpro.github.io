@@ -207,7 +207,7 @@ async function load(quiet) {
 }
 // másodpercenként: a mai nap LIVE_MS-onként, az előző nap percenként frissül, a kijelzés minden másodpercben
 async function tick() {
-  if (document.hidden) return;
+  if (document.hidden || root.hidden) return;
   const now = Date.now(), t = now + offset * 864e5;
   const needT = now - lastT >= (offset === 0 ? liveEvery() : 30000), needP = now - lastP >= 60000;
   if (!busy && (needT || needP)) {

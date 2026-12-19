@@ -3,11 +3,17 @@ on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/auto-tips.yml'
+      - 'tools/**'
+      - 'js/markets.js'
 concurrency:
   group: auto-tips
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: write
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -20,9 +26,14 @@ jobs:
       - name: Piacok másolása (a weboldal saját kiértékelője)
         run: cp js/markets.js tools/markets.mjs
       - name: Firebase csomag
-        run: npm install --no-save --prefix tools firebase-admin@12
+        run: npm install --no-save --no-audit --no-fund --prefix tools firebase-admin@12
       - name: Tippek közzététele és eredmények frissítése
         run: node tools/run.mjs
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TIPSTER: ${{ vars.TIPSTER }}
+      - name: Ütemezés életben tartása (a GitHub 60 nap inaktivitás után leállítja)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/auto-tips.yml/enable" || true

@@ -1,0 +1,28 @@
+name: Auto tippek
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: auto-tips
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Piacok másolása (a weboldal saját kiértékelője)
+        run: cp js/markets.js tools/markets.mjs
+      - name: Firebase csomag
+        run: npm install --no-save --prefix tools firebase-admin@12
+      - name: Tippek közzététele és eredmények frissítése
+        run: node tools/run.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TIPSTER: ${{ vars.TIPSTER }}

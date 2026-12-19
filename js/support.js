@@ -9,8 +9,8 @@ const SUPPORT = {
   kofi: '',           // pl. 'https://ko-fi.com/felhasznalonev'
   buymeacoffee: '',   // pl. 'https://buymeacoffee.com/felhasznalonev'
   bank: {             // banki átutalás (magyar forint)
-    owner: 'Horváth Krisztián',        // a számlatulajdonos neve
-    iban: 'HU08117733530253383600000000',         // pl. 'HU42 1177 3016 1111 1018 0000 0000'
+    owner: 'Teszt Tibor',        // a számlatulajdonos neve
+    iban: 'HU00 0000 0000 0000 0000 0000 0000',         // pl. 'HU42 1177 3016 1111 1018 0000 0000'
     bic: '',          // nem kötelező
     comment: 'Spartans Gold támogatás'
   },

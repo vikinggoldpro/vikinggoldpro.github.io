@@ -5,15 +5,31 @@ const CORE = 'https://sports.core.api.espn.com/v2/sports/soccer/';
 const day = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Europe/Budapest' });
 const ymd = d => day(d).replaceAll('-', '');
 const hm = d => new Date(d).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: '2-digit', minute: '2-digit' });
+// hálózat: böngészőszerű fejléc, időkorlát és újrapróbálás (a GitHub szerverei néha lassú / hibás választ kapnak az ESPN-től)
+const UA = { 'user-agent': 'Mozilla/5.0 (compatible; SpartansStats/1.0)', accept: 'application/json' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function fetchJson(url, tries = 3) {
+  let err;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(20000) });
+      if (r.ok) return await r.json();
+      err = new Error(r.status);
+      if (r.status >= 400 && r.status < 500 && r.status !== 429) throw err;   // 404 stb.: nincs értelme újrapróbálni
+    } catch (x) { err = x; if (/^4\d\d$/.test(x.message) && x.message !== '429') throw x; }
+    await sleep(700 * (i + 1));
+  }
+  throw err;
+}
 let act = 0; const waitQ = [];
 const pump = () => {
   while (act < 8 && waitQ.length) {
     const [url, ok, no] = waitQ.shift(); act++;
-    fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(ok, no).finally(() => { act--; pump(); });
+    fetchJson(url, 2).then(ok, no).finally(() => { act--; pump(); });
   }
 };
 const get = (u, base = BASE) => new Promise((ok, no) => { waitQ.push([base + u, ok, no]); pump(); });
-const getNow = async u => { const r = await fetch(BASE + u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
+const getNow = u => fetchJson(BASE + u, 3);
 const goals = c => Number(c.score?.value ?? c.score?.displayValue ?? c.score);
 const tms = d => { const t = Date.parse(d); return isNaN(t) ? 0 : t; };   // dátumok összehasonlítása időbélyegként (a szöveges összehasonlítás eltérő formátumnál téved)
 // 90 perces eredmény: a tippek piacai a hosszabbítás és a tizenegyesek nélkül értendők

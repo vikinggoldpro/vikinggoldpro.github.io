@@ -231,17 +231,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #vsm{scrollbar-color:#3b6fd0 transparent}
 @media(max-width:900px){#vs .vs-card,#vs .vs-bar,.vs-cnt span,#vsm::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}#vsbg .o3,#vsbg svg{display:none}#vsbg .gr{animation:none}}
 @media(prefers-reduced-motion:reduce){#vsbg *,#vs *,#vsm *{animation:none!important}.vs-ring{--p:var(--v)}}
-.vs-auto{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0 4px;padding:9px 14px;border-radius:14px;font-size:.8rem;color:#d6e4ff;background:rgba(255,180,84,.10);border:1px solid rgba(255,180,84,.4)}
-.vs-auto:empty{display:none}.vs-auto b{color:#ffc978}.vs-auto button{margin-left:auto;padding:5px 12px;border-radius:99px;border:1px solid rgba(255,180,84,.6);background:rgba(255,180,84,.15);color:#ffc978;font:700 .74rem Inter,sans-serif;cursor:pointer}
-.vs-auto.off{background:rgba(150,185,255,.08);border-color:rgba(150,185,255,.3)}.vs-auto small{flex-basis:100%;color:#f0b4b4}
 </style>`);
 
 if (!document.getElementById('vsbg')) document.body.insertAdjacentHTML('afterbegin', '<div id="vsbg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><span class="gr"></span><svg viewBox="0 0 400 400" fill="none" stroke="#9cc4ff" stroke-width="2"><circle class="rg" cx="200" cy="200" r="150" stroke-dasharray="6 10"/><circle cx="200" cy="200" r="96"/><circle class="pl" cx="200" cy="200" r="150"/><circle cx="200" cy="200" r="5" fill="#9cc4ff"/><path d="M200 30v340M30 200h340" stroke-opacity=".5"/></svg><span class="vg"></span></div>');
-root.innerHTML = `<h1>SpartansStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p><div class="vs-cnt" id="vsc"></div><div class="vs-auto" id="vsa"></div>
+root.innerHTML = `<h1>SpartansStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p><div class="vs-cnt" id="vsc"></div>
 <div class="vs-bar"><button data-d="-1">Tegnap</button><button data-d="0">Ma</button><button data-d="1">Holnap</button></div>
 <div class="vs-bar"><button data-v="all">Összes</button><button data-v="in">Élő</button><button data-v="pre">Következő</button><button data-v="post">Eredmények</button></div>
 <div id="vst"></div><input id="vsq" type="search" placeholder="Keresés csapatra vagy bajnokságra" aria-label="Keresés"><div id="vsl"></div>`;
-const out = document.getElementById('vsl'), q = document.getElementById('vsq'), topEl = document.getElementById('vst'), cntEl = document.getElementById('vsc'), autoEl = document.getElementById('vsa');
+const out = document.getElementById('vsl'), q = document.getElementById('vsq'), topEl = document.getElementById('vst'), cntEl = document.getElementById('vsc');
 const press = () => root.querySelectorAll('[data-d],[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d ? +b.dataset.d === offset : b.dataset.v === view));
 
 // ---------- adatok betöltése ----------
@@ -289,7 +286,6 @@ async function tick() {
       await Promise.all([needT && pullDay(t), needP && pullDay(t - 864e5)]);
       if (needT) lastT = Date.now(); if (needP) lastP = Date.now();
       if (my === req) { rebuild(); scan(); refreshed = true; }
-      autoSettle();
     } catch { } finally { busy = false; }
   }
   if (list.length) { if (refreshed || now - lastDraw >= 5000) { refreshed = false; lastDraw = now; draw(); } else patch(); }
@@ -373,7 +369,6 @@ function patch(full) {
   if (all) {
     const th = topHtml(); if (th !== lastTop) { lastTop = th; topEl.innerHTML = th; }
     const live = list.filter(e => status(e).type.state === 'in').length, fin = list.filter(isFinal).length;
-    autoUi();
     setH(cntEl, list.length ? `<span>⚽ ${list.length} meccs</span>${live ? `<span class="lv"><i class="vs-dot"></i>${live} élő</span>` : ''}<span>✓ ${fin} befejezett</span>` : '');
   }
   out.querySelectorAll('details[data-id]').forEach(d => {
@@ -846,7 +841,7 @@ async function scan() {
       let i = 0;
       await Promise.all([0, 1].map(async () => { while (i < todo.length && !document.hidden) { try { await evaluate(todo[i++]); } catch { } await idle(); } }));
     } while (again);
-  } finally { scanning = false; autoPublish(); }
+  } finally { scanning = false; }
 }
 
 // ---------- részletező panel ----------
@@ -1138,7 +1133,6 @@ const ctx = {};
 
 root.onclick = async ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  if ('auto' in b.dataset) { store.set('auto', store.get('auto') === '0' ? '1' : '0'); autoUi(); autoPublish(); return; }
   if (b.dataset.an) return openAnalysis(b.dataset.an);
   if (b.dataset.hist) return openStory(b.dataset.hist);
   if ('x' in b.dataset) return dlg.close();
@@ -1167,94 +1161,5 @@ root.onclick = async ev => {
 };
 q.oninput = () => draw(true);
 
-// ---------- automatikus tippközlés a Tippek oldalra (csak admin, amíg az oldal nyitva van) ----------
-const AUTO = { pub: [], loaded: 0, busy: false, err: '' };
-const AUTO_MIN = 68, AUTO_FILL = 62, AUTO_MAX = 4, AUTO_NEED = 2;   // napi 2–4 tipp, 68%-tól (ha kevés van, 62%-tól tölti fel kettőig)
-const autoOk = () => !!(FB?.isAdmin && FB.getDocs && FB.query && FB.where && FB.collection && FB.updateDoc && FB.setDoc);
-const autoOn = () => autoOk() && store.get('auto') === '1';   // a szerver (GitHub Actions) csinálja; ez csak tartalék, alapból ki van kapcsolva
-let mkP = null; const markets = () => mkP ||= import('/js/markets.js');
-const youthRe = /(^|\s)(jong|u-?\d{2}|ii|iii|reserves?|youth)(\s|$)|\sB$/i;
-// a modell piacnevéből a Tippek oldal piaca (így az oldal maga is ki tudja értékelni)
-function mapKey(k) {
-  const M = { 'Hazai győzelem (1)': ['1x2', 'h'], 'Döntetlen (X)': ['1x2', 'x'], 'Vendéggyőzelem (2)': ['1x2', 'a'], '1X': ['dc', '1x'], 'X2': ['dc', 'x2'], '12': ['dc', '12'], 'BTTS igen': ['btts', 'y'], 'BTTS nem': ['btts', 'n'] };
-  if (M[k]) return { mk: M[k][0], sd: M[k][1], ln: null };
-  let m;
-  if ((m = /^(Több|Kevesebb) mint (\d+),(\d+) gól$/.exec(k))) return { mk: 'tot', sd: m[1] === 'Több' ? 'o' : 'u', ln: +(m[2] + '.' + m[3]) };
-  if ((m = /^(Hazai|Vendég) ([12])\+ gól$/.exec(k))) return { mk: m[1] === 'Hazai' ? 'tth' : 'tta', sd: 'o', ln: +m[2] - .5 };
-  if ((m = /^(Hazai|Vendég) legfeljebb ([12]) gól$/.exec(k))) return { mk: m[1] === 'Hazai' ? 'tth' : 'tta', sd: 'u', ln: +m[2] + .5 };
-  return null;
-}
-// valódi odds csak ott, ahol pontosan ugyanaz a piac (kettős esélynél nem becslünk)
-function realOdds(k, o) {
-  if (!o) return 0; let r = NaN, m;
-  if (/^Hazai győzelem/.test(k)) r = o.h; else if (/^Döntetlen/.test(k)) r = o.d; else if (/^Vendéggyőzelem/.test(k)) r = o.a;
-  else if ((m = k.match(/^(Több|Kevesebb) mint (\d+(?:,\d+)?) gól$/)) && Math.abs(parseFloat(m[2].replace(',', '.')) - o.line) < .01) r = m[1] === 'Több' ? o.over : o.under;
-  return r > 1 ? Math.round(r * 100) / 100 : 0;
-}
-const findEv = id => { for (const d of Object.values(dayStore)) if (d.ev[id]) return d.ev[id]; return null; };
-async function autoLoad(force) {
-  if (!force && Date.now() - AUTO.loaded < 6e5) return;
-  const days = [day(Date.now() - 864e5), day(Date.now())];
-  const res = await Promise.all(days.map(d => FB.getDocs(FB.query(FB.collection(FB.db, 'tips'), FB.where('date', '==', d)))));
-  AUTO.pub = res.flatMap(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).filter(t => t.auto === 'stats');
-  AUTO.loaded = Date.now();
-}
-function autoCands() {
-  const now = Date.now();
-  return list.flatMap(e => {
-    const x = E[e.id];
-    if (!x?.ready || status(e).type.state !== 'pre' || tms(e.date) < now + 15 * 6e4 || !SCANS.includes(e.slug)) return [];
-    if ([side(e, 'home'), side(e, 'away')].some(c => youthRe.test(c.team.displayName))) return [];
-    return ['main', 'team'].flatMap(k => x[k] && mapKey(x[k].key) ? [{ e, t: x[k] }] : []);
-  }).sort((a, b) => b.t.v - a.t.v).filter((z, i, all) => all.findIndex(y => y.e === z.e) === i);
-}
-async function autoPublish() {
-  if (!autoOn() || offset !== 0 || AUTO.busy || !list.length) return; AUTO.busy = true;
-  try {
-    await autoLoad();
-    const today = day(Date.now()), mine = AUTO.pub.filter(t => t.date === today), sk = 'pub.' + today;
-    const gone = new Set(JSON.parse(store.get(sk) || '[]'));   // amit már közzétettünk (ha az admin törölte, nem tesszük vissza)
-    if (mine.length >= AUTO_MAX) return;
-    const free = autoCands().filter(z => !gone.has('vs_' + z.e.id) && !mine.some(t => t.sid === z.e.id));
-    let pick = free.filter(z => z.t.v >= AUTO_MIN).slice(0, AUTO_MAX - mine.length);
-    if (mine.length + pick.length < AUTO_NEED) pick = free.filter(z => z.t.v >= AUTO_FILL).slice(0, AUTO_NEED - mine.length);
-    if (!pick.length) return;
-    const { buildPick } = await markets();
-    for (const { e, t } of pick) {
-      const mp = mapKey(t.key), hn = side(e, 'home').team.displayName, an = side(e, 'away').team.displayName, od = await oddsOf(e).catch(() => null);
-      const row = { sport: 'labdarugas', date: day(e.date), time: hm(e.date), league: e.lg, home: hn, away: an, mk: mp.mk, sd: mp.sd, ln: mp.ln, pick: buildPick({ sport: 'labdarugas', mk: mp.mk, sd: mp.sd, ln: mp.ln, home: hn, away: an }),
-        odds: realOdds(t.key, od), tipster: FB.name || 'SpartansStats', status: 'pend', result: '', auto: 'stats', sid: e.id, conf: t.v, created: Date.now() };
-      await FB.setDoc(FB.doc(FB.db, 'tips', 'vs_' + e.id), row);
-      AUTO.pub.push({ id: 'vs_' + e.id, ...row }); gone.add('vs_' + e.id); store.set(sk, JSON.stringify([...gone]));
-    }
-    AUTO.err = '';
-  } catch (x) { AUTO.err = 'Nem sikerült közzétenni: ' + (x.code || x.message); }
-  finally { AUTO.busy = false; autoUi(); }
-}
-let lastSettle = 0;
-// ha egy meccs véget ér (vagy javul a végeredmény), a közzétett tipp eredménye és állapota frissül
-async function autoSettle() {
-  if (!autoOn() || Date.now() - lastSettle < 45e3) return; lastSettle = Date.now();
-  try {
-    await autoLoad();
-    const { evalTip } = await markets();
-    for (const t of AUTO.pub) {
-      const e = findEv(t.sid); if (!e || !isFinal(e)) continue;
-      const h = reg(e, side(e, 'home')), a = reg(e, side(e, 'away')); if (isNaN(h) || isNaN(a)) continue;
-      const res = `${h}-${a}`; if (t.result === res && t.status && t.status !== 'pend') continue;
-      const st = evalTip({ ...t, sport: 'labdarugas', result: res }); if (!st) continue;
-      await FB.updateDoc(FB.doc(FB.db, 'tips', t.id), { result: res, status: st });
-      t.result = res; t.status = st;
-    }
-    AUTO.err = '';
-  } catch (x) { AUTO.err = 'Az eredmény frissítése nem sikerült: ' + (x.code || x.message); }
-  autoUi();
-}
-function autoUi() {
-  if (!autoEl || !autoOk()) return;
-  const on = autoOn(), n = AUTO.pub.filter(t => t.date === day(Date.now())).length, w = AUTO.pub.filter(t => t.status === 'win').length, l = AUTO.pub.filter(t => t.status === 'loss').length;
-  autoEl.classList.toggle('off', !on);
-  setH(autoEl, `<span>🤖 Böngészős tartalék-közzététel: <b>${on ? 'BE' : 'KI'}</b> · ma ${n}/${AUTO_MAX} tipp a Tippek oldalon${w + l ? ` · lezárt: ${w} nyert, ${l} vesztett` : ''}</span><button type="button" data-auto>${on ? 'Szüneteltetés' : 'Bekapcsolás'}</button>${AUTO.err ? `<small>${esc(AUTO.err)}</small>` : ''}`);
-}
 setInterval(tick, 1000);
 load();

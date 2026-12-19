@@ -63,8 +63,8 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   const readDay = async d => (await tips.where('date', '==', d).get()).docs.map(x => ({ id: x.id, ...x.data() })).filter(t => t.auto === 'stats');
 
   // 1) lezárás: a befejezett meccsek tippjeinek eredménye és állapota (az elmúlt 4 napban)
-  let settled = 0;
-  for (const d of [shift(today, -3), shift(today, -2), shift(today, -1), today]) {
+  let settled = 0, open = 0, missing = 0;
+  for (const d of Array.from({ length: 10 }, (_, k) => shift(today, k - 9))) {   // az elmúlt 10 nap
     for (const t of await readDay(d)) {
       try {
         if (!t.tfix) {   // egyszeri javítás: a régen kitett tippek neve és hiányzó szorzója
@@ -72,7 +72,10 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
           if (!(t.odds > 1) && t.conf) { fix.odds = estOdds(t.conf); fix.oddsSrc = 'model'; }
           await tips.doc(t.id).update(fix); Object.assign(t, fix); log('javítva:', t.home, '-', t.away, '→', name, fix.odds ? '@' + fix.odds : '');
         }
-        const e = (await board(d))[t.sid] || (await board(shift(d, 1)))[t.sid]; if (!e || !isFinal(e)) continue;
+        if (t.status && t.status !== 'pend' && t.result) continue;   // már le van zárva
+        const e = (await board(d))[t.sid] || (await board(shift(d, 1)))[t.sid];
+        if (!e) { missing++; continue; }
+        if (!isFinal(e)) { open++; continue; }
         const h = reg(e, side(e, 'home')), a = reg(e, side(e, 'away')); if (isNaN(h) || isNaN(a)) continue;
         const res = `${h}-${a}`; if (t.result === res && t.status && t.status !== 'pend') continue;
         const st = evalTip({ ...t, sport: 'labdarugas', result: res }); if (!st) continue;
@@ -81,6 +84,8 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
       } catch (x) { log('lezárás hiba', t.id, x.message); }
     }
   }
+
+  if (open || missing) log(`lezáratlan tipp: ${open} (a meccs még nem ért véget), ${missing} (a meccs nem található az ESPN-en)`);
 
   // 2) közzététel
   const hr = budapestHour(now);

@@ -22,6 +22,16 @@ const get = (u, base = BASE) => new Promise((ok, no) => { waitQ.push([base + u, 
 const getNow = async u => { const r = await fetch(BASE + u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
 
 const goals = c => Number(c.score?.value ?? c.score?.displayValue ?? c.score);
+const tms = d => { const t = Date.parse(d); return isNaN(t) ? 0 : t; };   // dátumok összehasonlítása időbélyegként (a szöveges összehasonlítás eltérő formátumnál téved)
+// 90 perces eredmény: a tippek piacai a hosszabbítás és a tizenegyesek nélkül értendők
+const reg = (e, c) => {
+  const ls = c.linescores, per = Number(e.status?.period ?? e.competitions?.[0]?.status?.period) || 0;
+  if (Array.isArray(ls) && ls.length >= 2 && (ls.length > 2 || per > 2)) {
+    const v = ls.slice(0, 2).map(x => Number(x?.value ?? x?.displayValue));
+    if (v.every(n => !isNaN(n))) return v[0] + v[1];
+  }
+  return goals(c);
+};
 const side = (e, h) => e.competitions[0].competitors.find(c => c.homeAway === h);
 const status = e => e.status || e.competitions[0].status;
 const isFinal = e => status(e).type.state === 'post' && !!status(e).type.completed;
@@ -30,43 +40,43 @@ let offset = 0, view = 'all', list = [], byId = {}, req = 0;
 const store = { get: k => { try { return localStorage.getItem('vs.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('vs.' + k, v); } catch { } } };
 
 document.head.insertAdjacentHTML('beforeend', `<style>
-#vs{--card:rgba(10,15,37,.92);--line:rgba(194,192,189,.12);--soft:#aca9a6;--acc:#ff8a1f;--gld:#ff8a1f;--ok:#34d399;max-width:760px;font-variant-numeric:tabular-nums}
+#vs{--card:rgba(14,28,64,.88);--line:rgba(140,180,255,.17);--soft:#a9bde0;--acc:#4da3ff;--gld:#ffb454;--ok:#34d399;max-width:760px;font-variant-numeric:tabular-nums}
 #vs h1{font-size:2rem;margin:0}#vs h3{font-size:.9rem;margin:20px 0 8px;color:#ebeae9}
 #vs .vs-bar{display:flex;gap:6px;margin:12px 0}#vs .vs-bar button{flex:1;min-width:0;padding:9px 4px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--soft);font:600 .84rem Inter,sans-serif;cursor:pointer}
 #vs .vs-bar button[aria-pressed=true]{background:#fff;border-color:#fff;color:#080a1e}
 #vs input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px;color:#f7f6f6;font:inherit}
-#vs .vs-top{margin:14px 0 6px;border:1px solid var(--gld);border-radius:16px;padding:14px;background:linear-gradient(180deg,rgba(255,138,31,.16),rgba(10,15,37,.92) 75%);box-shadow:0 0 0 1px rgba(255,138,31,.25),0 14px 34px rgba(0,0,10,.4)}
+#vs .vs-top{margin:14px 0 6px;border:1px solid var(--gld);border-radius:16px;padding:14px;background:linear-gradient(180deg,rgba(59,140,255,.16),rgba(14,28,64,.88) 75%);box-shadow:0 0 0 1px rgba(59,140,255,.25),0 14px 34px rgba(0,0,10,.4)}
 #vs .vs-top h2{margin:0 0 10px;font:800 1.05rem Sora,Inter,sans-serif;color:var(--gld);letter-spacing:.04em}
-#vs .vs-tt{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(4,6,22,.55);color:#f7f6f6;font:600 .86rem Inter,sans-serif;cursor:pointer}
+#vs .vs-tt{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(10,22,52,.55);color:#f7f6f6;font:600 .86rem Inter,sans-serif;cursor:pointer}
 #vs .vs-tt small{grid-column:1;color:var(--soft);font-weight:600;font-size:.74rem}
 #vs .vs-tt b{grid-row:1/span 2;grid-column:2;align-self:center;font:800 1.2rem Sora,Inter,sans-serif;color:var(--gld)}
 #vs .vs-tt em{font-style:normal;color:var(--acc);font-weight:700}
 #vs .vs-card{margin:10px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);box-shadow:0 12px 30px rgba(0,0,10,.35)}
-#vs .vs-card>summary{display:flex;justify-content:space-between;padding:11px 14px;font-weight:700;font-size:.84rem;text-transform:capitalize;cursor:pointer;background:rgba(194,192,189,.07)}
+#vs .vs-card>summary{display:flex;justify-content:space-between;padding:11px 14px;font-weight:700;font-size:.84rem;text-transform:capitalize;cursor:pointer;background:rgba(150,185,255,.07)}
 #vs .vs-card>summary small{color:var(--soft)}#vs details{border:0}
 #vs .vs-card details{border-top:1px solid var(--line)}
 #vs .vs-card details>summary{display:grid;grid-template-columns:48px 1fr 24px;gap:5px 12px;padding:12px 14px;cursor:pointer;list-style:none;font-size:.92rem}
-#vs .vs-card details>summary:hover,#vs .vs-card details[open]>summary{background:rgba(255,138,31,.07)}
+#vs .vs-card details>summary:hover,#vs .vs-card details[open]>summary{background:rgba(59,140,255,.07)}
 #vs .vs-t{grid-row:span 2;align-self:center;text-align:center;font-size:.8rem;color:var(--soft);border-right:1px solid var(--line);padding-right:8px}
 #vs .vs-n{display:flex;align-items:center;gap:6px;min-width:0}#vs .vs-n img{width:18px;height:18px;margin-right:4px}
 #vs .vs-s{text-align:right;font-weight:800}#vs .live{color:#ffa347;font-weight:700}
 .vs-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#ffa347;margin-right:4px;vertical-align:middle;animation:vsBlink 1s infinite}@keyframes vsBlink{50%{opacity:.2}}
 .vs-cd{display:inline-grid;place-items:center;min-width:13px;height:18px;padding:0 2px;border-radius:3px;font:800 .66rem/1 Inter,sans-serif;font-style:normal;box-shadow:0 1px 3px rgba(0,0,10,.5);margin-left:2px;flex:0 0 auto}
-.vs-cd.y{background:#facc15;color:#1b1500}.vs-cd.r{background:#ff8a1f;color:#fff}
+.vs-cd.y{background:#facc15;color:#1b1500}.vs-cd.r{background:#ef4444;color:#fff}
 .vs-bd{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;margin-top:2px}
-.vs-ck{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 3px;border-radius:99px;font:700 .68rem Inter,sans-serif;border:1px solid var(--line);color:var(--soft);background:rgba(194,192,189,.08)}
+.vs-ck{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 3px;border-radius:99px;font:700 .68rem Inter,sans-serif;border:1px solid var(--line);color:var(--soft);background:rgba(150,185,255,.08)}
 .vs-ck i{width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:.62rem;line-height:1;background:#55524f;color:#fff}
 .vs-ck i::before{content:'•'}
 .vs-ck.ok{color:#34d399;border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.12)}.vs-ck.ok i{background:#16a34a}.vs-ck.ok i::before{content:'✓'}
-.vs-ck.no{color:#ffb56b;border-color:rgba(255,166,77,.55);background:rgba(255,166,77,.12)}.vs-ck.no i{background:#ff8a1f}.vs-ck.no i::before{content:'✕'}
+.vs-ck.no{color:#ffb56b;border-color:rgba(255,166,77,.55);background:rgba(255,166,77,.12)}.vs-ck.no i{background:#f59e0b}.vs-ck.no i::before{content:'✕'}
 .vs-res{display:inline-block;margin-left:8px;font-size:.74rem;font-weight:800;padding:2px 9px;border-radius:99px}
 .vs-res.ok{background:rgba(52,211,153,.16);color:#34d399}.vs-res.no{background:rgba(255,166,77,.16);color:#ffb56b}
 #vs details.goal>summary{animation:vsg 1s infinite}@keyframes vsg{50%{background:#a05212}}@media(prefers-reduced-motion:reduce){#vs details.goal>summary{animation:none;background:#6d380d}}
-#vs .vs-d{padding:14px;background:rgba(4,6,22,.6)}
-.vs-hd{border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,rgba(255,138,31,.10),rgba(10,15,37,.92) 70%);padding:14px 14px 12px}
+#vs .vs-d{padding:14px;background:rgba(10,22,52,.62)}
+.vs-hd{border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,rgba(59,140,255,.10),rgba(14,28,64,.88) 70%);padding:14px 14px 12px}
 .vs-hd-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.76rem;color:var(--soft);margin-bottom:14px}
-.vs-pill{font-weight:700;font-size:.7rem;padding:3px 10px;border-radius:99px;background:rgba(194,192,189,.14);color:#ebeae9;white-space:nowrap}
-.vs-pill.in{background:#ffa347;color:#fff}.vs-pill.post{background:rgba(194,192,189,.1);color:var(--soft)}
+.vs-pill{font-weight:700;font-size:.7rem;padding:3px 10px;border-radius:99px;background:rgba(150,185,255,.14);color:#ebeae9;white-space:nowrap}
+.vs-pill.in{background:#ffa347;color:#fff}.vs-pill.post{background:rgba(150,185,255,.1);color:var(--soft)}
 .vs-head{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center;font-weight:700;font-size:.92rem}
 .vs-head img{width:52px;height:52px;display:block;margin:0 auto 8px;object-fit:contain}.vs-head strong{font-size:1.9rem;font-family:Sora,Inter,sans-serif}
 .vs-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
@@ -84,11 +94,11 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .vs-l{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;font-size:.84rem}.vs-l p{display:flex;justify-content:space-between;gap:8px;margin:0;padding:7px 0;border-bottom:1px solid var(--line)}
 .vs-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
 .W{color:#22c55e}.L{color:#ffa64d}.D{color:#f59e0b}
-.vs-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.vs-chips span{min-width:26px;text-align:center;padding:3px 7px;border-radius:8px;background:rgba(194,192,189,.1);font-size:.78rem;font-weight:700}
+.vs-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.vs-chips span{min-width:26px;text-align:center;padding:3px 7px;border-radius:8px;background:rgba(150,185,255,.1);font-size:.78rem;font-weight:700}
 .vs-chips span.hi{background:rgba(245,158,11,.22);color:#fbbf24}
 .vs-act{font-size:.82rem;color:#ebeae9;margin:6px 0}
 .vs-lu-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
-.vs-tag{font-size:.74rem;font-weight:700;padding:4px 12px;border-radius:99px}.vs-tag.ok{background:rgba(52,211,153,.16);color:var(--ok)}.vs-tag.warn{background:rgba(255,138,31,.16);color:var(--gld)}
+.vs-tag{font-size:.74rem;font-weight:700;padding:4px 12px;border-radius:99px}.vs-tag.ok{background:rgba(52,211,153,.16);color:var(--ok)}.vs-tag.warn{background:rgba(59,140,255,.16);color:var(--gld)}
 .vs-lu-t{display:flex;justify-content:space-between;gap:10px;font-size:.84rem;font-weight:700;margin-bottom:8px}.vs-lu-t span{display:flex;align-items:center;gap:7px;min-width:0}
 .vs-lu-t i{width:10px;height:10px;border-radius:50%;flex:0 0 auto}.vs-lu-t em{font-style:normal;color:var(--soft);font-weight:600}
 .vs-pw{overflow-x:auto;border-radius:14px;box-shadow:0 14px 34px rgba(0,0,10,.45);scrollbar-width:thin}
@@ -108,49 +118,49 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 @media(prefers-reduced-motion:reduce){.vs-pl,.vs-pl .ring,.vs-pl .nm,.vs-ball,.vs-pitch .grass{animation:none}.vs-pitch .ln{animation:none;stroke-dashoffset:0}}
 .vs-an{width:100%;margin:12px 0;padding:12px;border:0;border-radius:12px;background:var(--gld);color:#080a1e;font:800 .95rem Inter,sans-serif;cursor:pointer}
 .vs-ev{display:grid;grid-template-columns:48px 22px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.84rem}.vs-ev i{font-style:normal}.vs-ev small{display:block;color:var(--soft)}
-.vs #vsm,#vsm{position:fixed;inset:0;margin:auto;height:fit-content;box-sizing:border-box;width:min(680px,100% - 20px);max-height:90dvh;overflow:auto;padding:0;border:1px solid rgba(255,138,31,.28);border-radius:20px;background:#090c20;color:#f7f6f6;box-shadow:0 30px 80px rgba(0,0,10,.65)}
+.vs #vsm,#vsm{position:fixed;inset:0;margin:auto;height:fit-content;box-sizing:border-box;width:min(680px,100% - 20px);max-height:90dvh;overflow:auto;padding:0;border:1px solid rgba(59,140,255,.28);border-radius:20px;background:#0d1a38;color:#f7f6f6;box-shadow:0 30px 80px rgba(0,0,10,.65)}
 #vsm::backdrop{background:rgba(4,5,19,.8);backdrop-filter:blur(5px)}
-.vsm-top{position:sticky;top:0;z-index:2;padding:12px 16px 0;background:linear-gradient(180deg,#121a37,#0a0e24);border-bottom:1px solid var(--line)}
+.vsm-top{position:sticky;top:0;z-index:2;padding:12px 16px 0;background:linear-gradient(180deg,#1a2d5c,#0e1c3d);border-bottom:1px solid var(--line)}
 .vsm-lg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-size:.76rem;font-weight:600;color:var(--soft)}
 #vsm [data-x]{margin-left:auto;width:32px;height:32px;flex:0 0 auto;border:1px solid var(--line);border-radius:50%;background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
 .vsm-top .vs-head img{width:44px;height:44px}.vsm-min{text-align:center;margin-top:4px;font-size:.78rem;color:var(--soft)}
 #vsm .vs-tabs{margin:10px 0 0;border:0}.vsm-body{padding:14px 16px 20px;min-height:260px}
 .vs-st{padding:10px 0}.vs-st p{display:grid;grid-template-columns:56px 1fr 56px;margin:0 0 6px;text-align:center;font-size:.82rem;color:var(--soft)}.vs-st p b{color:#fff;font-size:.95rem}.vs-st p b:first-child{text-align:left}.vs-st p b:last-child{text-align:right}
-.vs-st div{display:flex;gap:4px;height:6px}.vs-st i{flex:1;display:flex;border-radius:6px;overflow:hidden;background:var(--line)}.vs-st i:first-child{justify-content:flex-end}.vs-st u{display:block;background:#ff8a1f}.vs-st i+i u{background:#ff8a1f}
-.vs #vs,#vs{--card:linear-gradient(160deg,#101632,#0a0e24)}
-#vs h1{font:800 2.3rem Sora,Inter,sans-serif;letter-spacing:-.03em;background:linear-gradient(95deg,#fff 35%,#ff8a1f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.vs-st div{display:flex;gap:4px;height:6px}.vs-st i{flex:1;display:flex;border-radius:6px;overflow:hidden;background:var(--line)}.vs-st i:first-child{justify-content:flex-end}.vs-st u{display:block;background:#4da3ff}.vs-st i+i u{background:#4da3ff}
+.vs #vs,#vs{--card:linear-gradient(160deg,#16295a,#0e1c3d)}
+#vs h1{font:800 2.3rem Sora,Inter,sans-serif;letter-spacing:-.03em;background:linear-gradient(95deg,#fff 35%,#4da3ff);-webkit-background-clip:text;background-clip:text;color:transparent}
 #vs h3{font:700 .95rem Sora,Inter,sans-serif;text-align:center;margin:22px 0 10px}
-#vs .vs-bar{padding:4px;gap:4px;border:1px solid var(--line);border-radius:14px;background:rgba(8,10,30,.85)}
-#vs .vs-bar button{border:0;background:none}#vs .vs-bar button[aria-pressed=true]{background:linear-gradient(135deg,#ff9a3d,#ff6200);color:#171000;box-shadow:0 4px 16px rgba(255,138,31,.35)}
-#vs input{border-radius:14px;padding:13px 16px}#vs input:focus-visible,#vs button:focus-visible{outline:2px solid #ff8a1f;outline-offset:2px}
-#vs .vs-top{border-color:rgba(255,138,31,.55);border-radius:20px}#vs .vs-tt{border-radius:14px;padding:12px 14px;transition:border-color .2s}#vs .vs-tt:hover{border-color:var(--gld)}
+#vs .vs-bar{padding:4px;gap:4px;border:1px solid var(--line);border-radius:14px;background:rgba(10,22,52,.8)}
+#vs .vs-bar button{border:0;background:none}#vs .vs-bar button[aria-pressed=true]{background:linear-gradient(135deg,#5aa9ff,#1f6bff);color:#fff;box-shadow:0 4px 16px rgba(59,140,255,.35)}
+#vs input{border-radius:14px;padding:13px 16px}#vs input:focus-visible,#vs button:focus-visible{outline:2px solid #4da3ff;outline-offset:2px}
+#vs .vs-top{border-color:rgba(59,140,255,.55);border-radius:20px}#vs .vs-tt{border-radius:14px;padding:12px 14px;transition:border-color .2s}#vs .vs-tt:hover{border-color:var(--gld)}
 #vs .vs-card{border-radius:18px;margin:14px 0}#vs .vs-card>summary{padding:14px 16px;font:700 .86rem Sora,Inter,sans-serif;border-left:3px solid var(--gld)}
 #vs .vs-card>summary small{background:rgba(255,255,255,.08);border-radius:99px;padding:2px 10px}
 #vs .vs-card details>summary{padding:14px 16px;row-gap:8px}#vs .vs-n img{width:22px;height:22px;object-fit:contain}#vs .vs-s{font:800 1.05rem Sora,Inter,sans-serif}
-#vs .vs-d{padding:12px}.vs-hd{border-radius:18px;padding:16px;background:radial-gradient(circle at 0 0,rgba(255,138,31,.22),transparent 55%),radial-gradient(circle at 100% 0,rgba(255,138,31,.2),transparent 55%),#0c1026}
+#vs .vs-d{padding:12px}.vs-hd{border-radius:18px;padding:16px;background:radial-gradient(circle at 0 0,rgba(59,140,255,.22),transparent 55%),radial-gradient(circle at 100% 0,rgba(59,140,255,.2),transparent 55%),#112448}
 .vs-head strong{padding:4px 14px;border-radius:12px;background:rgba(0,0,10,.35);border:1px solid var(--line);white-space:nowrap}
-.vs-an{padding:14px;border-radius:14px;background:linear-gradient(135deg,#ff9a3d,#ff6200);box-shadow:0 8px 24px rgba(255,138,31,.3)}
+.vs-an{padding:14px;border-radius:14px;background:linear-gradient(135deg,#5aa9ff,#1f6bff);box-shadow:0 8px 24px rgba(59,140,255,.3)}
 .vs-ev{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;gap:8px;padding:4px 0;border:0}
-.vs-ev>b{grid-column:2;grid-row:1;text-align:center;font-size:.74rem;padding:4px 0;border-radius:99px;background:#121a37}
+.vs-ev>b{grid-column:2;grid-row:1;text-align:center;font-size:.74rem;padding:4px 0;border-radius:99px;background:#1a2d5c}
 .vs-ev>div{grid-row:1;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
-.vs-ev.h>div{grid-column:1;text-align:right;border-right:3px solid #ff8a1f}.vs-ev.a>div{grid-column:3;border-left:3px solid #ff8a1f}
+.vs-ev.h>div{grid-column:1;text-align:right;border-right:3px solid #4da3ff}.vs-ev.a>div{grid-column:3;border-left:3px solid #4da3ff}
 .vs-ev.n>div{grid-column:1/-1;grid-row:2;text-align:center;border-color:rgba(183,148,246,.5)}
 #vsm .vs-tabs{gap:6px;padding-bottom:12px}#vsm .vs-tabs button{border:1px solid var(--line);border-radius:99px;padding:8px 14px}#vsm .vs-tabs button[aria-selected=true]{background:#fff;border-color:#fff;color:#080a1e}
 .vs-tip,.vs-tip.no{display:flex;align-items:center;gap:14px;padding:14px;border-radius:16px;border:1px solid var(--line)}
-.vs-tip:not(.no){border-color:rgba(255,138,31,.45)}.vs-tip small{display:block;font-size:.72rem;font-weight:700;color:var(--gld)}.vs-tip b{font:800 1.05rem Sora,Inter,sans-serif;margin:2px 0}.vs-tip em{display:block;font-style:normal;font-size:.76rem;color:var(--soft)}
-.vs-ring{flex:0 0 62px;height:62px;display:grid;place-items:center;border-radius:50%;background:conic-gradient(#ff8a1f calc(var(--v)*1%),rgba(194,192,189,.14) 0)}
-.vs-ring>span{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:#0c1026;font:800 .9rem Sora,Inter,sans-serif}
-.vs-sc{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}.vs-sc div{padding:14px 8px;border-radius:16px;border:1px solid var(--line);background:radial-gradient(circle at 50% 0,rgba(255,138,31,.22),transparent 70%),#0c1026}
+.vs-tip:not(.no){border-color:rgba(59,140,255,.45)}.vs-tip small{display:block;font-size:.72rem;font-weight:700;color:var(--gld)}.vs-tip b{font:800 1.05rem Sora,Inter,sans-serif;margin:2px 0}.vs-tip em{display:block;font-style:normal;font-size:.76rem;color:var(--soft)}
+.vs-ring{flex:0 0 62px;height:62px;display:grid;place-items:center;border-radius:50%;background:conic-gradient(#4da3ff calc(var(--v)*1%),rgba(150,185,255,.14) 0)}
+.vs-ring>span{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:#112448;font:800 .9rem Sora,Inter,sans-serif}
+.vs-sc{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}.vs-sc div{padding:14px 8px;border-radius:16px;border:1px solid var(--line);background:radial-gradient(circle at 50% 0,rgba(59,140,255,.22),transparent 70%),#112448}
 .vs-sc div:first-child{border-color:var(--gld)}.vs-sc strong{display:block;font:800 2.2rem Sora,Inter,sans-serif}.vs-sc span{font-size:.82rem;font-weight:700;color:var(--gld)}
 .vs-l>div{padding:4px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .vs-st i{height:8px}.vs-st{padding:12px 0}
 #vsm[open]{animation:vsIn .28s cubic-bezier(.2,.8,.2,1)}@keyframes vsIn{from{opacity:0;transform:translateY(18px) scale(.97)}}
-#vsm{scrollbar-width:thin;border-color:rgba(255,138,31,.35)}
-.vsm-top{padding-top:14px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.028) 0 44px,transparent 44px 88px),radial-gradient(ellipse at 50% -30%,rgba(255,138,31,.35),transparent 70%),#0b0f25}
+#vsm{scrollbar-width:thin;border-color:rgba(59,140,255,.35)}
+.vsm-top{padding-top:14px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.028) 0 44px,transparent 44px 88px),radial-gradient(ellipse at 50% -30%,rgba(59,140,255,.35),transparent 70%),#0f1f45}
 .vsm-top .vs-head img,.vs-hd .vs-head img{width:60px;height:60px;padding:8px;box-sizing:border-box;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
-.vsm-top .vs-head strong{font-size:2.2rem;color:#fff;box-shadow:inset 0 -3px 0 #ff8a1f}
+.vsm-top .vs-head strong{font-size:2.2rem;color:#fff;box-shadow:inset 0 -3px 0 #4da3ff}
 .vsm-min{margin-top:8px;font-weight:700}
-#vs .vs-card details>summary{transition:background .2s,box-shadow .2s}#vs .vs-card details>summary:hover{box-shadow:inset 3px 0 0 #ff8a1f}
+#vs .vs-card details>summary{transition:background .2s,box-shadow .2s}#vs .vs-card details>summary:hover{box-shadow:inset 3px 0 0 #4da3ff}
 #vs .vs-t{font-weight:700;color:#e3e2e1}#vs .vs-n{font-weight:600}
 #vs table{border:1px solid var(--line);border-radius:16px;border-collapse:separate!important;overflow:hidden;background:var(--card);margin-top:10px}
 #vs table td,#vs table th{padding:10px 8px!important;border-top:1px solid var(--line)}#vs table th{border:0;background:rgba(255,255,255,.04)}#vs table td:first-child,#vs table td:last-child{font:800 .95rem Sora,Inter,sans-serif}
@@ -158,17 +168,77 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .vs-st{padding:12px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.vs-st u{transition:width .6s}
 .vs-sc div{position:relative;box-shadow:0 10px 28px rgba(0,0,10,.35)}.vs-sc strong{font-size:2.5rem;letter-spacing:.02em}
 .vs-ev>div{box-shadow:0 6px 16px rgba(0,0,10,.25)}
-.vs-adm{padding:14px;border:1px dashed rgba(255,138,31,.5);border-radius:16px}
+.vs-adm{padding:14px;border:1px dashed rgba(59,140,255,.5);border-radius:16px}
 @media(max-width:480px){.vsm-top .vs-head img,.vs-hd .vs-head img{width:48px;height:48px}.vsm-top .vs-head strong{font-size:1.7rem}.vs-ev{grid-template-columns:1fr 44px 1fr;gap:5px;font-size:.78rem}}
 @media(prefers-reduced-motion:reduce){#vsm[open]{animation:none}.vs-st u{transition:none}}
 .vs-hist{background:var(--card)!important;color:#f7f6f6!important;border:1px solid var(--line)!important;box-shadow:none!important;margin-top:0}
+
+/* ===== SpartansStats – kék design v5 ===== */
+@property --p{syntax:'<number>';inherits:false;initial-value:0}
+#vsbg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(1200px 700px at 10% -8%,#1c3c8f 0%,transparent 60%),radial-gradient(1000px 650px at 106% 6%,#0f62ad 0%,transparent 58%),linear-gradient(180deg,#081634 0%,#0b1f47 48%,#0a1a3b 100%)}
+#vsbg i{position:absolute;border-radius:50%;will-change:transform}
+#vsbg .o1{width:640px;height:640px;left:-170px;top:6%;background:radial-gradient(circle,rgba(56,140,255,.40),transparent 68%);animation:vsO1 26s ease-in-out infinite alternate}
+#vsbg .o2{width:580px;height:580px;right:-150px;top:34%;background:radial-gradient(circle,rgba(34,211,238,.24),transparent 68%);animation:vsO2 32s ease-in-out infinite alternate}
+#vsbg .o3{width:500px;height:500px;left:28%;bottom:-200px;background:radial-gradient(circle,rgba(255,180,84,.13),transparent 68%);animation:vsO3 38s ease-in-out infinite alternate}
+#vsbg .gr{position:absolute;inset:-60px;background-image:linear-gradient(rgba(130,180,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(130,180,255,.055) 1px,transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse at 50% 18%,#000 18%,transparent 78%);mask-image:radial-gradient(ellipse at 50% 18%,#000 18%,transparent 78%);animation:vsGrid 40s linear infinite}
+#vsbg svg{position:absolute;right:-9%;top:7%;width:780px;max-width:92vw;opacity:.10}
+#vsbg svg .rg{transform-origin:200px 200px;animation:vsSpin 90s linear infinite}
+#vsbg svg .pl{transform-origin:200px 200px;animation:vsPulse 6s ease-out infinite}
+#vsbg .vg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,transparent 52%,rgba(3,8,24,.6) 100%)}
+@keyframes vsO1{to{transform:translate(200px,140px) scale(1.18)}}@keyframes vsO2{to{transform:translate(-220px,-120px) scale(1.12)}}@keyframes vsO3{to{transform:translate(160px,-90px) scale(1.2)}}
+@keyframes vsGrid{to{transform:translate(56px,56px)}}@keyframes vsSpin{to{transform:rotate(360deg)}}@keyframes vsPulse{0%{transform:scale(.5);opacity:0}25%{opacity:1}100%{transform:scale(1.25);opacity:0}}
+@keyframes vsUp{from{opacity:0;transform:translateY(16px)}}@keyframes vsDrop{from{opacity:0;transform:translateY(-8px)}}
+@keyframes vsGlow{50%{box-shadow:0 0 0 1px rgba(255,180,84,.4),0 14px 44px rgba(255,180,84,.18)}}
+@keyframes vsSheen{0%,55%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+@keyframes vsBar{from{transform:scaleX(0)}}@keyframes vsRing{from{--p:0}to{--p:var(--v)}}@keyframes vsShine{to{background-position:220% 0}}
+#vs h1{background:linear-gradient(95deg,#fff 30%,#7db8ff 62%,#22d3ee 85%,#fff);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:vsShine 7s linear infinite}
+#vs>p.small{color:#a9bde0}
+.vs-cnt{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}.vs-cnt:empty{display:none}
+.vs-cnt span{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font:700 .76rem Inter,sans-serif;color:#d6e4ff;background:rgba(80,140,255,.14);border:1px solid rgba(130,175,255,.28);backdrop-filter:blur(6px)}
+.vs-cnt span.lv{color:#ffd9a8;background:rgba(255,150,40,.14);border-color:rgba(255,170,70,.45)}
+#vs .vs-bar{background:rgba(12,28,66,.62);border-color:rgba(130,175,255,.22);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 28px -14px rgba(2,8,28,.8)}
+#vs .vs-bar button{transition:transform .18s,background .2s,color .2s;color:#b7c9ea}#vs .vs-bar button:hover{color:#fff;transform:translateY(-1px)}
+#vs .vs-bar button[aria-pressed=true]{background:linear-gradient(135deg,#5aa9ff,#1f6bff);color:#fff;box-shadow:0 6px 20px rgba(45,120,255,.5),inset 0 1px 0 rgba(255,255,255,.35)}
+#vs input{background:rgba(12,28,66,.7);border-color:rgba(130,175,255,.26);transition:border-color .2s,box-shadow .2s}#vs input:focus{border-color:#5aa9ff;box-shadow:0 0 0 3px rgba(77,163,255,.22)}
+#vs .vs-card{background:linear-gradient(160deg,rgba(26,50,106,.78),rgba(12,28,64,.84));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(130,175,255,.2);box-shadow:0 18px 40px -18px rgba(2,8,28,.85),inset 0 1px 0 rgba(255,255,255,.07);animation:vsUp .55s cubic-bezier(.2,.8,.2,1) both}
+#vs .vs-card:nth-child(2){animation-delay:.05s}#vs .vs-card:nth-child(3){animation-delay:.1s}#vs .vs-card:nth-child(4){animation-delay:.15s}#vs .vs-card:nth-child(5){animation-delay:.2s}#vs .vs-card:nth-child(n+6){animation-delay:.25s}
+#vs .vs-card>summary{background:linear-gradient(90deg,rgba(77,163,255,.20),rgba(77,163,255,.04));border-left:3px solid #4da3ff;color:#eaf2ff}
+#vs .vs-card details>summary:hover,#vs .vs-card details[open]>summary{background:linear-gradient(90deg,rgba(77,163,255,.14),transparent)}
+#vs .vs-card details[open]>.vs-d{animation:vsDrop .3s ease both}
+#vs .vs-top{background:linear-gradient(180deg,rgba(255,180,84,.14),rgba(14,28,64,.9) 78%);border-color:rgba(255,180,84,.55);animation:vsGlow 4s ease-in-out infinite}
+#vs .vs-top h2{color:#ffc978}#vs .vs-tt{background:rgba(10,22,52,.6);transition:transform .18s,border-color .2s}#vs .vs-tt:hover{transform:translateX(3px);border-color:#ffb454}#vs .vs-tt b{color:#ffc978}#vs .vs-tt em{color:#ffc978}
+.vs-hd{background:radial-gradient(circle at 0 0,rgba(59,140,255,.30),transparent 55%),radial-gradient(circle at 100% 0,rgba(255,180,84,.16),transparent 55%),#102347;border-color:rgba(130,175,255,.25);box-shadow:0 14px 34px -16px rgba(2,8,28,.9)}
+.vs-an{background:linear-gradient(135deg,#5aa9ff,#1f6bff);color:#fff;box-shadow:0 10px 26px rgba(45,120,255,.4),inset 0 1px 0 rgba(255,255,255,.3);transition:transform .18s,box-shadow .2s}.vs-an:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(45,120,255,.55),inset 0 1px 0 rgba(255,255,255,.3)}
+.vs-hist{background:rgba(20,40,90,.7)!important;color:#eaf2ff!important;border:1px solid rgba(130,175,255,.3)!important;box-shadow:none!important}.vs-hist:hover{border-color:#5aa9ff!important}
+.vs-ring{background:conic-gradient(#4da3ff calc(var(--p)*1%),rgba(150,185,255,.16) 0);--p:var(--v);animation:vsRing 1.1s .15s cubic-bezier(.2,.8,.2,1) both;box-shadow:0 0 18px rgba(77,163,255,.28)}
+.vs-ring>span{background:#0f2147}.vs-tip:not(.no){border-color:rgba(77,163,255,.5);background:linear-gradient(160deg,rgba(40,80,170,.35),rgba(12,28,64,.8))}.vs-tip small{color:#ffc978}
+.vs-sc div{background:radial-gradient(circle at 50% 0,rgba(77,163,255,.32),transparent 70%),#112448}.vs-sc div:first-child{border-color:#4da3ff;box-shadow:0 0 24px rgba(77,163,255,.25)}.vs-sc span{color:#8fc4ff}
+.vs-xg div,.vs-tip,.vs-l>div{background:linear-gradient(160deg,rgba(26,50,106,.6),rgba(12,28,64,.7))}.vs-xg strong{color:#7db8ff}
+.vs-st u{background:linear-gradient(90deg,#3b8cff,#22d3ee);transform-origin:left;animation:vsBar .9s cubic-bezier(.2,.8,.2,1) both}.vs-st i:first-child u{transform-origin:right}.vs-st i+i u{background:linear-gradient(90deg,#ffb454,#ff8a1f)}
+.vs-st{background:linear-gradient(160deg,rgba(26,50,106,.55),rgba(12,28,64,.7))}
+.vs-ev>b{background:#1a2d5c;color:#cfe0ff}.vs-ev.h>div{border-right-color:#4da3ff}.vs-ev.a>div{border-left-color:#ffb454}
+.vs-tag.warn{background:rgba(255,180,84,.16);color:#ffc978}
+#vsm{background:linear-gradient(#0d1a38,#0d1a38) padding-box,linear-gradient(135deg,rgba(110,175,255,.85),rgba(110,175,255,.08) 38%,rgba(255,180,84,.5)) border-box;border:1px solid transparent;box-shadow:0 40px 100px rgba(1,6,24,.8),0 0 60px rgba(60,130,255,.18);border-radius:22px}
+#vsm::backdrop{background:radial-gradient(circle at 50% 30%,rgba(30,70,160,.35),rgba(3,8,24,.86));backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+#vsm[open]{animation:vsIn .34s cubic-bezier(.2,.9,.2,1)}
+.vsm-top{overflow:hidden;background:repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 44px,transparent 44px 88px),radial-gradient(ellipse at 50% -30%,rgba(59,140,255,.5),transparent 70%),linear-gradient(180deg,#14295c,#0d1d42);border-bottom:1px solid rgba(130,175,255,.25)}
+.vsm-top::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 42%,rgba(255,255,255,.09) 50%,transparent 58%);transform:translateX(-130%);animation:vsSheen 6s ease-in-out infinite;pointer-events:none}
+.vsm-top .vs-head strong{box-shadow:inset 0 -3px 0 #4da3ff;background:rgba(5,14,40,.5)}
+#vsm [data-x]{transition:transform .2s,background .2s}#vsm [data-x]:hover{background:rgba(77,163,255,.3);transform:rotate(90deg)}
+#vsm .vs-tabs button{color:#b7c9ea;transition:background .2s,transform .18s}#vsm .vs-tabs button:hover{background:rgba(77,163,255,.18);color:#fff}
+#vsm .vs-tabs button[aria-selected=true]{background:linear-gradient(135deg,#5aa9ff,#1f6bff);border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(45,120,255,.45)}
+.vsm-body{background:radial-gradient(ellipse at 50% 0,rgba(59,140,255,.10),transparent 60%)}.vsm-body>div:not([hidden]){animation:vsDrop .3s ease both}
+#vsm{scrollbar-color:#3b6fd0 transparent}
+@media(max-width:900px){#vs .vs-card,#vs .vs-bar,.vs-cnt span,#vsm::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}#vsbg .o3,#vsbg svg{display:none}#vsbg .gr{animation:none}}
+@media(prefers-reduced-motion:reduce){#vsbg *,#vs *,#vsm *{animation:none!important}.vs-ring{--p:var(--v)}}
 </style>`);
 
-root.innerHTML = `<h1>SpartansStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p>
+if (!document.getElementById('vsbg')) document.body.insertAdjacentHTML('afterbegin', '<div id="vsbg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><span class="gr"></span><svg viewBox="0 0 400 400" fill="none" stroke="#9cc4ff" stroke-width="2"><circle class="rg" cx="200" cy="200" r="150" stroke-dasharray="6 10"/><circle cx="200" cy="200" r="96"/><circle class="pl" cx="200" cy="200" r="150"/><circle cx="200" cy="200" r="5" fill="#9cc4ff"/><path d="M200 30v340M30 200h340" stroke-opacity=".5"/></svg><span class="vg"></span></div>');
+root.innerHTML = `<h1>SpartansStats</h1><p class="small">Meccsek és modellelemzés, magyar idő szerint. Az adatok automatikusan frissülnek.</p><div class="vs-cnt" id="vsc"></div>
 <div class="vs-bar"><button data-d="-1">Tegnap</button><button data-d="0">Ma</button><button data-d="1">Holnap</button></div>
 <div class="vs-bar"><button data-v="all">Összes</button><button data-v="in">Élő</button><button data-v="pre">Következő</button><button data-v="post">Eredmények</button></div>
 <div id="vst"></div><input id="vsq" type="search" placeholder="Keresés csapatra vagy bajnokságra" aria-label="Keresés"><div id="vsl"></div>`;
-const out = document.getElementById('vsl'), q = document.getElementById('vsq'), topEl = document.getElementById('vst');
+const out = document.getElementById('vsl'), q = document.getElementById('vsq'), topEl = document.getElementById('vst'), cntEl = document.getElementById('vsc');
 const press = () => root.querySelectorAll('[data-d],[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d ? +b.dataset.d === offset : b.dataset.v === view));
 
 // ---------- adatok betöltése ----------
@@ -244,7 +314,11 @@ function cardsN(e, tid) {
 }
 const tipsOf = e => E[e.id] || null;
 // true = bejött, false = nem jött be, null = még nem eldönthető (a meccs nem ért véget / nincs tipp)
-const verdict = (e, t) => t?.f && isFinal(e) ? !!t.f(goals(side(e, 'home')), goals(side(e, 'away'))) : null;
+const verdict = (e, t) => {
+  if (!t?.f || !isFinal(e)) return null;
+  const h = reg(e, side(e, 'home')), a = reg(e, side(e, 'away'));
+  return isNaN(h) || isNaN(a) ? null : !!t.f(h, a);   // elmaradt / hiányzó eredménynél nincs pipa és nincs X sem
+};
 const chipsHtml = e => {
   const x = isFinal(e) && E[e.id]; if (!x?.ready) return '';
   const c = [['Főtipp', 'main'], ['Kombi', 'combo'], ['Csapatgól', 'team']].flatMap(([n, k]) => { const r = verdict(e, x[k]); return r == null ? [] : [`<span class="vs-ck ${r ? 'ok' : 'no'}" title="${esc(x[k].txt)}"><i></i>${n}</span>`]; }).join('');
@@ -292,7 +366,11 @@ let lastFull = 0;
 // másodpercenként csak az élő meccsek sorai frissülnek; az összes sor 15 másodpercenként (vagy kérésre)
 function patch(full) {
   const now = Date.now(), all = full || now - lastFull > 15000; if (all) lastFull = now;
-  if (all) { const th = topHtml(); if (th !== lastTop) { lastTop = th; topEl.innerHTML = th; } }
+  if (all) {
+    const th = topHtml(); if (th !== lastTop) { lastTop = th; topEl.innerHTML = th; }
+    const live = list.filter(e => status(e).type.state === 'in').length, fin = list.filter(isFinal).length;
+    setH(cntEl, list.length ? `<span>⚽ ${list.length} meccs</span>${live ? `<span class="lv"><i class="vs-dot"></i>${live} élő</span>` : ''}<span>✓ ${fin} befejezett</span>` : '');
+  }
   out.querySelectorAll('details[data-id]').forEach(d => {
     const e = byId[d.dataset.id]; if (!e) return;
     if (!all) {
@@ -310,8 +388,8 @@ const setH = (el, h) => { if (el && el.innerHTML !== h) el.innerHTML = h; };
 
 // ---------- modell ----------
 const doneEv = e => { try { return !!status(e).type.completed; } catch { return false; } };
-const games = (events, id, before) => events.filter(e => doneEv(e) && e.date < before)
-  .sort((a, b) => b.date.localeCompare(a.date)).flatMap(e => {
+const games = (events, id, before) => events.filter(e => doneEv(e) && tms(e.date) < tms(before))
+  .sort((a, b) => tms(b.date) - tms(a.date)).flatMap(e => {
     try {
       const cs = e.competitions[0].competitors, me = cs.find(c => String(c.team.id) === String(id));
       if (!me) return [];
@@ -444,7 +522,7 @@ const analyze = e => done_[e.id] ||= (async () => {
   };
   if (!slug) return { H: HX, A: AX, HX, AX, XH, XA, onlyX: true, m: fallback() || undefined };
   const all = await leagueEvents(slug, cs.map(c => String(c.team.id))).catch(() => []);
-  const done = all.filter(x => doneEv(x) && x.date < e.date);
+  const done = all.filter(x => doneEv(x) && tms(x.date) < tms(e.date) && String(x.id) !== String(e.id));
   const [H, A] = cs.map(c => games(all, c.team.id, e.date));
   if (done.length < 20 || H.length < 5 || A.length < 5) {
     const m = fallback();
@@ -457,26 +535,60 @@ const analyze = e => done_[e.id] ||= (async () => {
 // ---------- jegyzőkönyv (summary) ----------
 // st: a meccs állapota most. Befejezett meccs jegyzőkönyve örökre gyorsítótárban marad, egyébként csak ttl ideig.
 const sums = {};
+const hasStats = d => (d?.boxscore?.teams || []).some(t => (t.statistics || []).length);
+// Befejezett meccs jegyzőkönyve csak akkor marad örökre a gyorsítótárban, ha már van benne statisztika (a meccs végén az ESPN néha késve tölti fel)
 const summary = (slug, id, st = 'post', ttl = 0) => {
-  const c = sums[id];
-  if (c && (st === 'post' ? c.fin : Date.now() - c.t < ttl)) return c.p;
-  const p = get(`${slug}/summary?event=${id}`); sums[id] = { t: Date.now(), p, fin: st === 'post' };
-  p.catch(() => { if (sums[id]?.p === p) delete sums[id]; });
+  const c = sums[id], age = c ? Date.now() - c.t : Infinity;
+  if (c && (st === 'post' ? (c.fin || (c.st === 'post' && age < 45e3)) : age < ttl)) return c.p;
+  const p = get(`${slug}/summary?event=${id}`), n = sums[id] = { t: Date.now(), p, st, fin: false };
+  p.then(d => { n.fin = st === 'post' && hasStats(d); }, () => { if (sums[id] === n) delete sums[id]; });
   return p;
+};
+// ha az adott bajnokság-azonosítóval nem érhető el a jegyzőkönyv, a többi ismert azonosítóval is megpróbáljuk
+const sumAny = async (slugs, id, st, ttl) => {
+  let err; for (const sl of [...new Set(slugs.filter(Boolean))]) { try { return await summary(sl, id, st, ttl); } catch (x) { err = x; } }
+  throw err || new Error('nincs jegyzőkönyv');
 };
 const num = v => (v == null || v === '' ? NaN : Number(v));
 const stat = (t, k) => { const z = t?.statistics?.find(s => s.name === k); return z ? num(z.displayValue ?? z.value) : NaN; };
 
+// csapatnév összehasonlításhoz: ékezet, szóköz, írásjel nélkül
+const nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const teamKeys = t => [t?.displayName, t?.shortDisplayName, t?.name, t?.location, t?.abbreviation].map(nrm).filter(k => k.length > 1);
+// melyik csapaté a szöveg szerinti név (-1 = nem eldönthető)
+function pickTeam(name, teams) {
+  const k = nrm(name); if (!k) return -1;
+  let hit = teams.map((t, i) => t.keys.includes(k) ? i : -1).filter(i => i > -1);
+  if (hit.length !== 1) hit = teams.map((t, i) => t.keys.some(x => x.length > 3 && k.length > 3 && (k.includes(x) || x.includes(k))) ? i : -1).filter(i => i > -1);
+  return hit.length === 1 ? hit[0] : -1;
+}
+// a szöglet sorából a szögletet kiharcoló csapat: "Corner, Csapat. Conceded by ..." (a névben lehet pont, pl. St. Pauli)
+const cornerName = txt => { const m = /^\s*Corner[,:]?\s*(.+?)\.\s+Conceded\b/i.exec(txt || '') || /^\s*Corner[,:]?\s*(.+?)\.?\s*$/i.exec(txt || ''); return m ? m[1].trim() : null; };
+// szögletek száma csapatonként a közvetítői szövegből (ha a statisztikában nincs) – { csapatId: db } vagy null
+function commCorners(s, teams) {
+  const out = {}, seen = new Set(); let any = false;
+  teams.forEach(t => out[t.id] = 0);
+  for (const c of s?.commentary || []) {
+    const nm = cornerName(c.text); if (!nm) continue;
+    const seq = c.sequence ?? c.play?.sequenceNumber; if (seq != null) { if (seen.has(seq)) continue; seen.add(seq); }
+    const i = pickTeam(nm, teams); if (i < 0) continue;
+    out[teams[i].id]++; any = true;
+  }
+  return any ? out : null;
+}
 // lapok és szögletek egy meccsről, egy csapat szemszögéből
 function cardsOf(s, id) {
   const ts = s?.boxscore?.teams || [], ke = s?.keyEvents || [];
+  // (a "red" szöveg a "scored" szóban is benne van, ezért kifejezetten a piros lapot keressük)
   const kc = (tid, re) => ke.filter(k => re.test(`${k.type?.type || ''} ${k.type?.text || ''}`) && String(k.team?.id) === String(tid)).length;
+  const cc = commCorners(s, ts.map(t => ({ id: String(t.team?.id), keys: teamKeys(t.team) })));
   const one = t => {
     const tid = t?.team?.id; if (!t) return { y: NaN, r: NaN, w: NaN };
-    let y = stat(t, 'yellowCards'), r = stat(t, 'redCards');
+    let y = stat(t, 'yellowCards'), r = stat(t, 'redCards'), w = stat(t, 'wonCorners');
     if (isNaN(y) && ke.length) y = kc(tid, /yellow/i);
-    if (isNaN(r)) r = isNaN(y) ? NaN : (ke.length ? kc(tid, /red/i) : 0);
-    return { y, r, w: stat(t, 'wonCorners') };
+    if (isNaN(r)) r = isNaN(y) ? NaN : (ke.length ? kc(tid, /red[\s_-]?card|yellow[\s_-]?red/i) : 0);
+    if (isNaN(w) && cc) w = cc[String(tid)] ?? NaN;
+    return { y, r, w };
   };
   return { me: one(ts.find(t => String(t.team?.id) === String(id))), op: one(ts.find(t => String(t.team?.id) !== String(id))) };
 }
@@ -547,7 +659,7 @@ function layout(starters, formation) {
   return side_(rows);
 }
 const short = n => { const p = String(n).trim().split(/\s+/), s = p.length > 1 ? p.slice(1).join(' ') : p[0]; return s.length > 10 ? s.slice(0, 9) + '…' : s; };
-const HOMEC = '#ff8a1f', AWAYC = '#ff8a1f', HGK = '#b794f6', AGK = '#fbb671';
+const HOMEC = '#4da3ff', AWAYC = '#ffb454', HGK = '#b9a8ff', AGK = '#ffe08a';
 
 // fektetett pálya: a hazai balra, a vendég jobbra; a játékosok a saját kapujuktól "futnak ki" a helyükre
 const PW = 640, PH = 400;
@@ -626,7 +738,7 @@ async function cardsCorners(e, r, ref) {
   const rows = await Promise.all([[H, true], [A, false]].map(async ([g, home], i) => {
     const pick = [...g.filter(x => x.home === home).slice(0, 6), ...g.filter(x => x.home !== home).slice(0, 4)];
     const res = await Promise.allSettled(pick.map(async x => {
-      const c = cardsOf(await summary(x.slug || slug, x.id), ids[i]);
+      const c = cardsOf(await sumAny([x.slug, r.slug, e.slug, slug], x.id), ids[i]);
       return { split: x.home === home, y: c.me.y, tot: c.me.y + c.op.y, own: pts(c.me), cards: pts(c.me) + pts(c.op), won: c.me.w, lost: c.op.w, ctot: c.me.w + c.op.w };
     }));
     return res.flatMap(z => z.value ? [z.value] : []);
@@ -684,7 +796,7 @@ async function cardsCorners(e, r, ref) {
   const t = z => z && { txt: z.name, v: z.v };
   const hist = z => z && !isNaN(z.he) ? ` · utóbbi meccsek: ${Math.round(100 * z.he)}%-ban` : '';
   let act = null;   // befejezett meccsnél a tényleges lapok / szögletek
-  if (isFinal(e)) try { const c = cardsOf(await summary(slug, e.id), ids[0]); act = { y: c.me.y + c.op.y, c: c.me.w + c.op.w }; } catch { }
+  if (isFinal(e)) try { const c = cardsOf(await sumAny([r.slug, e.slug, slug], e.id), ids[0]); act = { y: c.me.y + c.op.y, c: c.me.w + c.op.w }; } catch { }
   const vd = (z, v) => z && act && !isNaN(v) ? (z.dir === 'over' ? v > z.line : v < z.line) : null;
   const html = `${tipBox('SÁRGALAP FŐTIPP', t(yTip), (ref ? `${esc(ref.name)}: ${ref.avg} lap / meccs. ` : 'Bíró nélkül, a két csapat utolsó meccsei alapján. ') + `Várható sárga: ${f(Ey)}${hist(yTip)}${yTip ? '' : ' · nincs elég biztos tipp'}`, vd(yTip, act?.y))}
     ${line('sárga lap / meccs (utolsó 5)', ...yel)}
@@ -745,7 +857,7 @@ async function loadStory(el, e) {
   if (st === 'pre') { box.innerHTML = '<p class="small">A meccs még nem kezdődött el.</p>'; return; }
   try {
     const sm = await summary(E[e.id]?.r?.slug || e.slug || 'all', e.id, st, 15000);
-    const hid = String(side(e, 'home').team.id), sc = [0, 0], ev = [];
+    const hid = String(side(e, 'home').team.id), sc = [0, 0], ev = [], seqSeen = new Set(), tk = [side(e, 'home'), side(e, 'away')].map(z => ({ id: String(z.team.id), keys: teamKeys(z.team) }));
     for (const k of sm.keyEvents || []) {
       const t = `${k.type?.type || ''} ${k.type?.text || ''}`.toLowerCase(), who = (k.participants || []).map(p => p.athlete?.displayName).filter(Boolean);
       const miss = /missed|saved/.test(t), goal = !miss && (k.scoringPlay || /\bgoal\b|penalty.*scored/.test(t));
@@ -761,10 +873,11 @@ async function loadStory(el, e) {
         who: who[0] || '', team: k.team?.displayName || '' });
     }
     for (const c of sm.commentary || []) {
-      const cr = /^Corner,\s*([^.]+)\./i.exec(c.text || '');
-      if (cr) {
-        const home = cr[1].trim() === side(e, 'home').team.displayName;
-        ev.push({ s: home ? 'h' : 'a', per: c.play?.period?.number || (parseInt(c.time?.displayValue) > 45 ? 2 : 1), at: c.time?.value || 0, min: c.time?.displayValue || '', ic: '🚩', txt: 'Szöglet', who: '', team: cr[1].trim() });
+      const cn_ = cornerName(c.text);
+      if (cn_) {
+        const seq = c.sequence ?? c.play?.sequenceNumber; if (seq != null) { if (seqSeen.has(seq)) continue; seqSeen.add(seq); }
+        const ti = pickTeam(cn_, tk);
+        ev.push({ s: ti < 0 ? '' : ti ? 'a' : 'h', per: c.play?.period?.number || (parseInt(c.time?.displayValue) > 45 ? 2 : 1), at: c.time?.value || 0, min: c.time?.displayValue || '', ic: '🚩', txt: 'Szöglet', who: '', team: cn_ });
         continue;
       }
       if (!/\bVAR\b|disallowed|overturned|ruled out/i.test(c.text || '')) continue;
@@ -773,7 +886,7 @@ async function loadStory(el, e) {
         txt: /no goal|disallowed|overturned|ruled out/i.test(c.text) ? 'VAR: érvénytelenítés / megváltoztatott ítélet' : 'VAR-vizsgálat', who: c.text, team: '' });
     }
     ev.sort((a, b) => a.per - b.per || a.at - b.at);
-    const cn = [0, 0]; ev.forEach(x => { if (x.ic === '🚩') { cn[x.s === 'h' ? 0 : 1]++; x.txt = `Szöglet (${cn[0]}–${cn[1]})`; } });
+    const cn = [0, 0]; ev.forEach(x => { if (x.ic === '🚩' && x.s) { cn[x.s === 'h' ? 0 : 1]++; x.txt = `Szöglet (${cn[0]}–${cn[1]})`; } });
     const pers = [...new Set([1, ...(ev.some(x => x.per > 1) || st === 'post' ? [2] : []), ...ev.map(x => x.per)])].sort();
     const html = pers.map(p => `<h3>${PER[p] || p}</h3>${ev.filter(x => x.per === p).map(x => `<div class="vs-ev ${x.s || 'n'}"><b>${esc(x.min)}</b><div><i>${x.ic}</i> <strong>${x.txt}</strong> ${esc(x.who)}<small>${esc(x.team)}</small></div></div>`).join('') || '<p class="small">Nincs rögzített esemény.</p>'}`).join('');
     if (box._h !== html) box.innerHTML = box._h = html;
@@ -878,11 +991,14 @@ const STATS = [['possessionPct', 'Labdabirtoklás', '%'], ['totalShots', 'Lövé
 async function loadStats(e) {
   const box = dlg.querySelector('[data-p="s"]'), st = status(e).type.state; if (!box || box.hidden || st === 'pre') return;
   try {
-    const sm = await summary(E[e.id]?.r?.slug || e.slug || 'all', e.id, st, 15000);
+    const sm = await sumAny([E[e.id]?.r?.slug, e.slug, 'all'], e.id, st, 15000);
     const team = w => (sm.boxscore?.teams || []).find(t => String(t.team?.id) === String(side(e, w).team.id));
     const h = team('home'), a = team('away');
+    const cf = cardsOf(sm, String(side(e, 'home').team.id)), FB_ = { yellowCards: 'y', redCards: 'r', wonCorners: 'w' };
     const html = STATS.map(([k, n, u = '']) => {
-      const x = stat(h, k), y = stat(a, k); if (isNaN(x) || isNaN(y)) return '';
+      let x = stat(h, k), y = stat(a, k);
+      if (FB_[k]) { if (isNaN(x)) x = cf.me[FB_[k]]; if (isNaN(y)) y = cf.op[FB_[k]]; }   // lapok, szögletek: az események / közvetítői szöveg alapján
+      if (isNaN(x) || isNaN(y)) return '';
       const max = u ? 100 : Math.max(x, y) || 1;
       return `<div class="vs-st"><p><b>${x}${u}</b><span>${n}</span><b>${y}${u}</b></p><div><i><u style="width:${x / max * 100}%"></u></i><i><u style="width:${y / max * 100}%"></u></i></div></div>`;
     }).join('') || '<p class="small">Ehhez a meccshez még nincs statisztika.</p>';
@@ -980,7 +1096,7 @@ async function showTable(el) {
     const show = mine.length ? mine : groups.length === 1 ? groups : [];
     if (!show.length) { box.innerHTML = '<p>Ehhez a sorozathoz nincs tabella.</p>'; return; }
     const sv = (x, n) => { const v = x.stats?.find(z => z.name === n)?.value; return v == null || isNaN(v) ? '' : v; };
-    const bg = id => id === ids[0] ? 'rgba(255,138,31,.2)' : id === ids[1] ? 'rgba(255,138,31,.2)' : 'transparent';
+    const bg = id => id === ids[0] ? 'rgba(77,163,255,.24)' : id === ids[1] ? 'rgba(255,180,84,.2)' : 'transparent';
     const th = 'padding:6px 4px;color:var(--soft);font-weight:600';
     box.innerHTML = show.map(g => {
       const rows = [...g.en].sort((a, b) => (sv(a, 'rank') || 99) - (sv(b, 'rank') || 99));
@@ -988,7 +1104,7 @@ async function showTable(el) {
         const id = String(x.team?.id), hit = ids.includes(id), diff = sv(x, 'pointDifferential');
         return `<tr data-me="${hit ? 1 : ''}" style="border-top:1px solid var(--line);background:${bg(id)};${hit ? 'font-weight:800' : ''}"><td style="padding:7px 4px">${sv(x, 'rank')}</td><td style="text-align:left;white-space:nowrap">${esc(x.team?.displayName || x.team?.name || '')}</td><td>${sv(x, 'gamesPlayed')}</td><td>${sv(x, 'wins')}</td><td>${sv(x, 'ties')}</td><td>${sv(x, 'losses')}</td><td>${sv(x, 'pointsFor')}:${sv(x, 'pointsAgainst')}</td><td>${diff > 0 ? '+' + diff : diff}</td><td><b>${sv(x, 'points')}</b></td></tr>`;
       }).join('')}</table></div>`;
-    }).join('') + `<p class="small"><span style="color:#ff8a1f">■</span> ${esc(side(e, 'home').team.displayName)} &nbsp; <span style="color:#ff8a1f">■</span> ${esc(side(e, 'away').team.displayName)}. M = meccs, GY = győzelem, D = döntetlen, V = vereség, GK = gólkülönbség, P = pont. A tabella a jelenlegi állást mutatja.</p>`;
+    }).join('') + `<p class="small"><span style="color:${HOMEC}">■</span> ${esc(side(e, 'home').team.displayName)} &nbsp; <span style="color:${AWAYC}">■</span> ${esc(side(e, 'away').team.displayName)}. M = meccs, GY = győzelem, D = döntetlen, V = vereség, GK = gólkülönbség, P = pont. A tabella a jelenlegi állást mutatja.</p>`;
   } catch (x) { box.innerHTML = `<p>A tabella most nem tölthető be (${esc(x.message)}).</p>`; }
 }
 async function showCards(el) {

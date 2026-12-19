@@ -221,13 +221,13 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #vsm{background:linear-gradient(#0d1a38,#0d1a38) padding-box,linear-gradient(135deg,rgba(110,175,255,.85),rgba(110,175,255,.08) 38%,rgba(255,180,84,.5)) border-box;border:1px solid transparent;box-shadow:0 40px 100px rgba(1,6,24,.8),0 0 60px rgba(60,130,255,.18);border-radius:22px}
 #vsm::backdrop{background:radial-gradient(circle at 50% 30%,rgba(30,70,160,.35),rgba(3,8,24,.86));backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
 #vsm[open]{animation:vsIn .34s cubic-bezier(.2,.9,.2,1)}
-.vsm-top{overflow:hidden;background:repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 44px,transparent 44px 88px),radial-gradient(ellipse at 50% -30%,rgba(59,140,255,.5),transparent 70%),linear-gradient(180deg,#14295c,#0d1d42);border-bottom:1px solid rgba(130,175,255,.25)}
+.vsm-top{z-index:6;isolation:isolate;background-color:#0d1d42;overflow:hidden;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 44px,transparent 44px 88px),radial-gradient(ellipse at 50% -30%,rgba(59,140,255,.5),transparent 70%),linear-gradient(180deg,#14295c,#0d1d42);border-bottom:1px solid rgba(130,175,255,.25);box-shadow:0 10px 24px -8px rgba(2,8,28,.9)}
 .vsm-top::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 42%,rgba(255,255,255,.09) 50%,transparent 58%);transform:translateX(-130%);animation:vsSheen 6s ease-in-out infinite;pointer-events:none}
 .vsm-top .vs-head strong{box-shadow:inset 0 -3px 0 #4da3ff;background:rgba(5,14,40,.5)}
 #vsm [data-x]{transition:transform .2s,background .2s}#vsm [data-x]:hover{background:rgba(77,163,255,.3);transform:rotate(90deg)}
 #vsm .vs-tabs button{color:#b7c9ea;transition:background .2s,transform .18s}#vsm .vs-tabs button:hover{background:rgba(77,163,255,.18);color:#fff}
 #vsm .vs-tabs button[aria-selected=true]{background:linear-gradient(135deg,#5aa9ff,#1f6bff);border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(45,120,255,.45)}
-.vsm-body{background:radial-gradient(ellipse at 50% 0,rgba(59,140,255,.10),transparent 60%)}.vsm-body>div:not([hidden]){animation:vsDrop .3s ease both}
+.vsm-body{background:radial-gradient(ellipse at 50% 0,rgba(59,140,255,.10),transparent 60%)}.vsm-body{position:relative;z-index:0}.vsm-body>div:not([hidden]){animation:vsDrop .3s ease both}
 #vsm{scrollbar-color:#3b6fd0 transparent}
 @media(max-width:900px){#vs .vs-card,#vs .vs-bar,.vs-cnt span,#vsm::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}#vsbg .o3,#vsbg svg{display:none}#vsbg .gr{animation:none}}
 @media(prefers-reduced-motion:reduce){#vsbg *,#vs *,#vsm *{animation:none!important}.vs-ring{--p:var(--v)}}
@@ -399,7 +399,7 @@ const games = (events, id, before) => events.filter(e => doneEv(e) && tms(e.date
     } catch { return []; }
   });
 
-function model(H, A, LH, LV, XH = [], XA = [], cross = false) {
+function model(H, A, LH, LV, XH = [], XA = [], cross = false, vol = 1) {
   // H/A: bajnoki meccsek, XH/XA: minden sorozat (bajnokság + kupák + nemzetközi) összesítve
   const useX = XH.length >= 3 && XA.length >= 3;
   const subs = (m, x, home) => [m.filter(z => z.home === home), m, m.slice(0, 10), m.slice(0, 5), ...(useX ? [x.filter(z => z.home === home).slice(0, 5), x.slice(0, 5)] : [])];
@@ -442,7 +442,9 @@ function model(H, A, LH, LV, XH = [], XA = [], cross = false) {
   });
   const norm = rows[0].ep + rows[1].ep + rows[2].ep; rows.slice(0, 3).forEach(r => r.ep *= 100 / norm);
   rows.forEach(r => {
-    r.v = Math.min(97, Math.max(2, Math.round(.7 * r.mp + .3 * r.ep)));
+    // kalibráció: az 50% fölötti gól-piacok valószínűségét az 50% felé húzzuk (kevés meccs, ifjúsági / tartalékcsapat = erősebben), és 85% fölé nem engedjük
+    let v0 = .7 * r.mp + .3 * r.ep; if (r.res !== 1 && v0 > 50) v0 = 50 + (n < 10 ? .8 : .88) * vol * (v0 - 50);
+    r.v = Math.min(r.res !== 1 ? 85 : 97, Math.max(2, Math.round(v0)));
     r.gap = Math.abs(r.mp - r.ep) > 20; r.low = r.gap || n < 5;
     r.st = !r.min ? 'tájékoztató' : r.gap ? 'modell–tapasztalat eltérés' : r.low ? 'alacsony bizonyosság' : r.v >= r.min ? 'megfelel' : 'nem éri el';
   });
@@ -511,6 +513,7 @@ const analyze = e => done_[e.id] ||= (async () => {
   const [HX, AX] = cs.map((c, i) => games(sch[i], c.team.id, e.date));   // minden sorozat, legutóbbi elöl
   const XH = HX, XA = AX;   // a form-fül XH/XA néven olvassa
   const slug = findSlug(e, sch);
+  const youth = cs.some(c => /(^|\s)(jong|u-?\d{2}|ii|iii|reserves?|youth)(\s|$)/i.test(c.team.displayName) || /\sB$/.test(c.team.displayName)) ? .85 : 1;   // ifjúsági / tartalék csapat: szórtabb eredmények
   const cross = crossDiv(HX, AX);   // különböző osztályú csapatok: a formájuk nem hasonlítható össze
   // tartalék: nincs elég bajnoki adat -> a modell az összesített (minden sorozatos) formából számol
   const fallback = () => {
@@ -518,7 +521,7 @@ const analyze = e => done_[e.id] ||= (async () => {
     const seen = {}; [...HX, ...AX].forEach(g => seen[g.id] = g);
     const gs = Object.values(seen), n = gs.length;
     const LH = (gs.reduce((t, g) => t + (g.home ? g.gf : g.ga), 0) + 1.4 * 5) / (n + 5), LV = (gs.reduce((t, g) => t + (g.home ? g.ga : g.gf), 0) + 1.15 * 5) / (n + 5);
-    const m = model(HX, AX, Math.max(.6, LH), Math.max(.5, LV), HX, AX, true); m.fallback = true; return m;   // bajnoki viszonyítás nélkül (kupa / kevés adat) győzelmi tipp nincs
+    const m = model(HX, AX, Math.max(.6, LH), Math.max(.5, LV), HX, AX, true, youth); m.fallback = true; return m;   // bajnoki viszonyítás nélkül (kupa / kevés adat) győzelmi tipp nincs
   };
   if (!slug) return { H: HX, A: AX, HX, AX, XH, XA, onlyX: true, m: fallback() || undefined };
   const all = await leagueEvents(slug, cs.map(c => String(c.team.id))).catch(() => []);
@@ -529,7 +532,7 @@ const analyze = e => done_[e.id] ||= (async () => {
     return { slug, H: H.length ? H : HX, A: A.length ? A : AX, all, HX, AX, XH, XA, onlyX: !H.length && !A.length, m: m || undefined };
   }
   const avg = w => done.reduce((t, x) => t + goals(side(x, w)), 0) / done.length;
-  return { slug, H, A, all, HX, AX, XH, XA, m: model(H, A, avg('home'), avg('away'), HX, AX, cross) };
+  return { slug, H, A, all, HX, AX, XH, XA, m: model(H, A, avg('home'), avg('away'), HX, AX, cross, youth) };
 })().catch(x => { delete done_[e.id]; throw x; });
 
 // ---------- jegyzőkönyv (summary) ----------

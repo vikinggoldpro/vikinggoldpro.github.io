@@ -145,9 +145,10 @@ function layout() {
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/>',
     moon: '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
-    legal: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h5"/>'
+    legal: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h5"/>',
+    support: '<path d="M12 21s-7-4.6-9-9.2C1.6 8.4 3.6 5 7 5c2 0 3.600 1.100 5 3 1.400-1.900 3-3 5-3 3.400 0 5.400 3.400 4 6.800C19 16.400 12 21 12 21z"/>'
   };
-  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'SpartansStats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat']]
+  const main0 = [['home', '/', 'Kezdőlap'], ['tippek', '/tippek', 'Tippek'], ['vikingstats', '/vikingstats', 'SpartansStats'], ['updates', '/updates', 'Updates'], ['chat', '/chat', 'Chat'], ['support', '/#tamogatas', 'Támogatás']]
     .concat(user && (adminFlag || (profile && profile.vip)) ? [['vip', '/vip', 'VIP Klub']] : [])
     .concat([['contact', '/elerhetosegek', 'Elérhetőségek'], ['safe', '/felelos-jatek', 'Felelős játék'], ['legal', '/jogi', 'ÁSZF és adatkezelés']])
     .concat(user ? [['settings', '/beallitasok', 'Beállítások']] : []);
@@ -1391,7 +1392,7 @@ function statsPage() {
   const ok = isAdmin() || (user && profile && profile.stats && !profile.disabled && user.emailVerified);
   if (!ok) { $('#main').innerHTML = infoView('🔒', 'SpartansStats zárolva', 'Ehhez SpartansStats rang kell. A rangot az admin adja.'); return; }
   window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin() };
-  vgImp('/js/vikingstats.js?v=20261217b').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
+  vgImp('/js/vikingstats.js?v=20261218a').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
 }
 
 async function start(u) {

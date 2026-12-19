@@ -8,6 +8,18 @@ const BUDGET = 7 * 6e4;                              // az elemzésre szánt id�
 const budapestHour = t => +new Date(t).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: '2-digit', hour12: false }).slice(0, 2);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+const NAME = 'SpartansStats';   // a tippadó neve az automatikus tippeken (a GitHub "TIPSTER" változóval felülírható)
+// szorzó: valódi, ha az ESPN adja; kettős esélynél az 1X2 szorzókból számolva; különben a modell valószínűségéből becsülve (kb. 5% fogadóirodai árrés)
+const estOdds = v => Math.max(1.05, Math.round(100 / v * .95 * 100) / 100);
+function pickOdds(key, od, conf) {
+  const r = realOdds(key, od); if (r) return { odds: r, src: 'real' };
+  if (od) {
+    const dc = (x, y) => x > 1 && y > 1 ? Math.round(100 / (1 / x + 1 / y)) / 100 : 0, d = key === '1X' ? dc(od.h, od.d) : key === 'X2' ? dc(od.d, od.a) : key === '12' ? dc(od.h, od.a) : 0;
+    if (d > 1) return { odds: d, src: 'real' };
+  }
+  return { odds: estOdds(conf), src: 'model' };
+}
+
 const boards = {};
 const landOf = slug => LANDS[slug?.split('.')[0]];
 async function board(date) {   // egy nap meccsei: id -> esemény (bajnokság-azonosítóval és névvel)
@@ -47,7 +59,7 @@ async function board(date) {   // egy nap meccsei: id -> esemény (bajnokság-az
 const shift = (date, n) => day(new Date(date + 'T12:00:00Z').getTime() + n * 864e5);
 
 export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER || '' } = {}) {
-  const today = day(now), tips = db.collection('tips');
+  const today = day(now), tips = db.collection('tips'), name = tipster || NAME;
   const readDay = async d => (await tips.where('date', '==', d).get()).docs.map(x => ({ id: x.id, ...x.data() })).filter(t => t.auto === 'stats');
 
   // 1) lezárás: a befejezett meccsek tippjeinek eredménye és állapota (az elmúlt 4 napban)
@@ -55,6 +67,11 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   for (const d of [shift(today, -3), shift(today, -2), shift(today, -1), today]) {
     for (const t of await readDay(d)) {
       try {
+        if (!t.tfix) {   // egyszeri javítás: a régen kitett tippek neve és hiányzó szorzója
+          const fix = { tipster: name, tfix: 1 };
+          if (!(t.odds > 1) && t.conf) { fix.odds = estOdds(t.conf); fix.oddsSrc = 'model'; }
+          await tips.doc(t.id).update(fix); Object.assign(t, fix); log('javítva:', t.home, '-', t.away, '→', name, fix.odds ? '@' + fix.odds : '');
+        }
         const e = (await board(d))[t.sid] || (await board(shift(d, 1)))[t.sid]; if (!e || !isFinal(e)) continue;
         const h = reg(e, side(e, 'home')), a = reg(e, side(e, 'away')); if (isNaN(h) || isNaN(a)) continue;
         const res = `${h}-${a}`; if (t.result === res && t.status && t.status !== 'pend') continue;
@@ -73,8 +90,6 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   if (ids.size >= MAX) return { settled, published: 0, note: 'a napi keret betelt' };
   if (meta.t && now - meta.t < EVERY && ids.size >= NEED) return { settled, published: 0, note: 'nemrég futott' };
 
-  let name = tipster;
-  if (!name) { const a = await db.collection('admins').get(); name = a.docs.map(x => x.data().name).filter(Boolean)[0] || 'SpartansStats'; }
 
   const todayAll = Object.values(await board(today)).filter(e => day(e.date) === today);
   const pre = todayAll.filter(e => status(e).type.state === 'pre'), late = pre.filter(e => tms(e.date) > now + 30 * 6e4), scan = late.filter(e => SCANS.includes(e.slug));
@@ -102,11 +117,12 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   for (const { e, t } of pick) {
     const mp = mapKey(t.key), hn = side(e, 'home').team.displayName, an = side(e, 'away').team.displayName;
     let od = null; try { od = parseOdds(e.competitions?.[0]?.odds); } catch { }
+    const po = pickOdds(t.key, od, t.v);
     const row = { sport: 'labdarugas', date: day(e.date), time: hm(e.date), league: e.lg, home: hn, away: an, mk: mp.mk, sd: mp.sd, ln: mp.ln,
-      pick: buildPick({ sport: 'labdarugas', mk: mp.mk, sd: mp.sd, ln: mp.ln, home: hn, away: an }), odds: realOdds(t.key, od), tipster: name, status: 'pend', result: '',
+      pick: buildPick({ sport: 'labdarugas', mk: mp.mk, sd: mp.sd, ln: mp.ln, home: hn, away: an }), odds: po.odds, oddsSrc: po.src, tfix: 1, tipster: name, status: 'pend', result: '',
       auto: 'stats', sid: e.id, conf: t.v, created: now };
     await tips.doc('vs_' + e.id).set(row); ids.add('vs_' + e.id);
-    log('közzétéve:', hn, '-', an, '|', row.pick, `(${t.v}%)`);
+    log('közzétéve:', hn, '-', an, '|', row.pick, `(${t.v}%) @${row.odds} (${po.src === 'real' ? 'valódi' : 'modell'} szorzó) – ${name}`);
   }
   await metaRef.set({ ids: [...ids], t: now });
   log('összesen ma:', ids.size, 'tipp, most közzétéve:', pick.length);

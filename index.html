@@ -22,12 +22,13 @@
 <script>if(/\.html$/.test(location.pathname))history.replaceState(null,"",location.pathname.replace(/\/index\.html$/,"/").replace(/\.html$/,"")+location.search+location.hash)</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="/js/theme.js?v=20261216a"></script><link rel="stylesheet" href="/assets/style.css?v=20261216a"><link rel="stylesheet" href="/assets/pro.css?v=20261216a"><link rel="stylesheet" href="/assets/arena.css?v=20261216a">
+<script src="/js/theme.js?v=20261218a"></script><link rel="stylesheet" href="/assets/style.css?v=20261218a"><link rel="stylesheet" href="/assets/pro.css?v=20261218a"><link rel="stylesheet" href="/assets/arena.css?v=20261218a">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Spartans Gold","url":"https://vikinggoldpro.github.io/","inLanguage":"hu"},{"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Mi az a Spartans Gold?","acceptedAnswer":{"@type":"Answer","text":"Közösségi tippoldal: a tippadók naponta publikálnak tippeket labdarúgásban, jégkorongban, kézilabdában, teniszben és kosárlabdában, az eredményeket pedig átláthatóan, visszanézhetően gyűjtjük."}},
 {"@type":"Question","name":"Ingyenes a regisztráció?","acceptedAnswer":{"@type":"Answer","text":"Igen. A regisztráció ingyenes, utána azonnal elérhető a napi tippek listája és az összes korábbi eredmény."}},
 {"@type":"Question","name":"Garantáltan nyer egy tipp?","acceptedAnswer":{"@type":"Answer","text":"Nem. A tippek nem garantálnak nyereményt, a fogadás kockázattal jár. Csak olyan összeget tegyél fel, amit megengedhetsz magadnak."}},
 {"@type":"Question","name":"Hogyan számoljátok a találati arányt?","acceptedAnswer":{"@type":"Answer","text":"Nyert ÷ (nyert + vesztett). Az érvénytelen és a még függőben lévő tippek nem számítanak bele."}}]}]}</script>
+<style>.jump{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:-6px auto 26px}.jump a{padding:8px 16px;border-radius:99px;border:1px solid var(--bd2);background:rgba(255,255,255,.04);color:var(--tx);font-weight:700;font-size:.86rem;transition:.2s}.jump a:hover{border-color:var(--gold);color:var(--gold2);transform:translateY(-2px)}.jump a.hot{border-color:rgba(255,138,31,.6);background:rgba(255,138,31,.12);color:#ffc48a}#tamogatas{scroll-margin-top:80px}</style>
 </head>
 <body data-page="home">
 <canvas id="fx" aria-hidden="true"></canvas>
@@ -37,9 +38,10 @@
   <div class="hero-t">
     <h1>Tippek, amiket bármikor visszanézhetsz</h1>
     <p class="lead">A Spartans Gold tippadói minden nap kidolgozott tippeket publikálnak labdarúgásban, jégkorongban, kézilabdában, teniszben és kosárlabdában. A végeredmények átláthatóak, a tagok bármikor visszanézhetik őket.</p>
-    <div class="cta"><a class="btn" href="/tippek">Mai tippek megnyitása</a><a class="btn ghost" id="ctaReg" href="/auth?mode=register">Ingyenes csatlakozás</a></div>
+    <div class="cta"><a class="btn" href="/tippek">Mai tippek megnyitása</a><a class="btn ghost" id="ctaReg" href="/auth?mode=register">Ingyenes csatlakozás</a><a class="btn ghost" href="#tamogatas">❤ Támogatás</a></div>
   </div>
 </section>
+<nav class="wrap jump" aria-label="Gyors ugrás"><a href="#statBox">Statisztika</a><a href="#boardBox">Ranglista</a><a href="#sportTiles">Sportágak</a><a href="#faq">Kérdések</a><a href="#tamogatas" class="hot">❤ Támogatás</a></nav>
 <section class="wrap">
   <div class="stats">
     <div class="stat"><b id="stPlayers">–</b><span>Aktív tag</span></div>
@@ -73,12 +75,15 @@
     <details><summary>Kérhetek értesítést?</summary><p>Igen. Belépés után a harang ikonnál bekapcsolhatod a böngészős értesítéseket az újdonságokról és a bejelentésekről. Az oldalt telepítheted a telefonod kezdőképernyőjére is, így alkalmazásként nyílik meg.</p></details>
     <details><summary>Hogyan érhetlek el titeket?</summary><p>Az <a href="/elerhetosegek">Elérhetőségek</a> oldalon privát üzenetet küldhetsz közvetlenül az oldalon, általában 24 órán belül válaszolunk. Discordon is megtalálsz minket.</p></details>
   </div>
+  <h2 class="sect-t reveal" id="tamogatas">Támogatás <span class="g">❤</span></h2>
+  <div class="reveal" id="supportBox"></div>
   <div class="banner reveal"><div><h3>Csatlakozz, és láss minden tippet</h3><p>A regisztráció ingyenes és 1 perc. Utána azonnal elérhető minden napi tipp és az összes korábbi eredmény.</p></div><div id="bnRow"></div></div>
 </section>
 </main>
 <div id="ftr"></div>
-<script src="/assets/fx.js?v=20261216a"></script>
-<script type="module" src="/js/app.js?v=20261216a"></script>
+<script src="/assets/fx.js?v=20261218a"></script>
+<script type="module" src="/js/app.js?v=20261218a"></script>
+<script type="module" src="/js/support.js?v=20261218a"></script>
 <script>setTimeout(function(){var w=document.querySelector('#statBox [data-wait]');if(w)w.innerHTML='<div class="big">⚠️</div><p class="small" style="font-size:.95rem">A statisztika nem töltődött be. Nyomj Ctrl+F5-öt (vagy privát ablakban nyisd meg). Ha így is marad, a <b>js/app.js</b> régi verziója van feltöltve.</p>'},6000)</script>
 </body>
 </html>

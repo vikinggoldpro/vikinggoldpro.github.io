@@ -1391,8 +1391,8 @@ function legalModal(L, ver, again) {
 function statsPage() {
   const ok = isAdmin() || (user && profile && profile.stats && !profile.disabled && user.emailVerified);
   if (!ok) { $('#main').innerHTML = infoView('🔒', 'SpartansStats zárolva', 'Ehhez SpartansStats rang kell. A rangot az admin adja.'); return; }
-  window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin() };
-  vgImp('/js/vikingstats.js?v=20261218a').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
+  window.vgStats = { db, doc, getDoc, setDoc, isAdmin: isAdmin(), name: (profile && profile.name) || (user && user.displayName) || '', collection, query, where, getDocs, updateDoc };
+  vgImp('/js/vikingstats.js?v=20261219a').catch(e => { $('#main').innerHTML = infoView('⚠️', 'Betöltési hiba', esc(String(e.message || e))); });
 }
 
 async function start(u) {

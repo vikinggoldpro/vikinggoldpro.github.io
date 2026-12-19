@@ -9,8 +9,8 @@ const SUPPORT = {
   kofi: '',           // pl. 'https://ko-fi.com/felhasznalonev'
   buymeacoffee: '',   // pl. 'https://buymeacoffee.com/felhasznalonev'
   bank: {             // banki átutalás (magyar forint)
-    owner: '',        // a számlatulajdonos neve
-    iban: '',         // pl. 'HU42 1177 3016 1111 1018 0000 0000'
+    owner: 'Horváth Krisztián',        // a számlatulajdonos neve
+    iban: 'HU08117733530253383600000000',         // pl. 'HU42 1177 3016 1111 1018 0000 0000'
     bic: '',          // nem kötelező
     comment: 'Spartans Gold támogatás'
   },
@@ -74,4 +74,4 @@ a.sp-card:hover{transform:translateY(-4px);border-color:rgba(255,138,31,.7);box-
     const old = bt.textContent; bt.textContent = 'Másolva ✓'; bt.classList.add('ok');
     setTimeout(() => { bt.textContent = old; bt.classList.remove('ok'); }, 1600);
   });
-}
+}s

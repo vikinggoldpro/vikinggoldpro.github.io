@@ -4,6 +4,7 @@ import { buildPick, evalTip } from './markets.mjs';
 
 const MAX = 4, NEED = 2, MIN = 68, FILL = 62;      // napi 2–4 tipp (68%-tól, szükség esetén 62%-tól)
 const FROM_H = 8, TO_H = 21, EVERY = 55 * 6e4;      // közzététel: 8–22 óra között, legfeljebb óránként
+const BUDGET = 7 * 6e4;                              // az elemzésre szánt idő: ha lejár, abból teszünk ki tippet, amit addig kiértékeltünk
 const budapestHour = t => +new Date(t).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: '2-digit', hour12: false }).slice(0, 2);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
@@ -53,11 +54,19 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   let name = tipster;
   if (!name) { const a = await db.collection('admins').get(); name = a.docs.map(x => x.data().name).filter(Boolean)[0] || 'SpartansStats'; }
 
-  const evs = Object.values(await board(today)).filter(e => day(e.date) === today && status(e).type.state === 'pre' && tms(e.date) > now + 30 * 6e4 && SCANS.includes(e.slug)
+  let evs = Object.values(await board(today)).filter(e => day(e.date) === today && status(e).type.state === 'pre' && tms(e.date) > now + 30 * 6e4 && SCANS.includes(e.slug)
     && ![side(e, 'home'), side(e, 'away')].some(c => youthRe.test(c.team.displayName)));
+  evs.sort((a, b) => SCANS.indexOf(a.slug) - SCANS.indexOf(b.slug) || tms(a.date) - tms(b.date));   // a nagy bajnokságok előre
   log('elemzendő meccs:', evs.length);
-  let i = 0;
-  await Promise.all([0, 1, 2].map(async () => { while (i < evs.length) { const e = evs[i++]; try { await goalsStage(e); } catch (x) { log('elemzés hiba', e.id, x.message); } } }));
+  const t0 = Date.now(); let i = 0, skipped = 0;
+  await Promise.all([0, 1, 2, 3].map(async () => {
+    while (i < evs.length) {
+      if (Date.now() - t0 > BUDGET) { skipped = evs.length - i; i = evs.length; break; }
+      const e = evs[i++]; try { await goalsStage(e); } catch (x) { log('elemzés hiba', e.id, x.message); }
+    }
+  }));
+  if (skipped) log('időkeret lejárt, kihagyva:', skipped, 'meccs');
+  log('kiértékelt meccs:', evs.filter(e => E[e.id]?.ready).length);
 
   const cands = evs.flatMap(e => { const x = E[e.id]; return x?.ready ? ['main', 'team'].flatMap(k => x[k] && mapKey(x[k].key) ? [{ e, t: x[k] }] : []) : []; })
     .sort((a, b) => b.t.v - a.t.v).filter((z, k, all) => all.findIndex(y => y.e === z.e) === k)
@@ -75,5 +84,6 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
     log('közzétéve:', hn, '-', an, '|', row.pick, `(${t.v}%)`);
   }
   await metaRef.set({ ids: [...ids], t: now });
-  return { settled, published: pick.length };
+  log('összesen ma:', ids.size, 'tipp, most közzétéve:', pick.length);
+  return { settled, published: pick.length, today: ids.size, analyzed: evs.filter(e => E[e.id]?.ready).length, candidates: cands.length };
 }

@@ -4,7 +4,8 @@ import { buildPick, evalTip } from './markets.mjs';
 
 const MAX = 4, NEED = 2, MIN = 68, FILL = 62;      // napi 2–4 tipp (68%-tól, szükség esetén 62%-tól)
 const FROM_H = 8, TO_H = 21, EVERY = 55 * 6e4;      // közzététel: 8–22 óra között, legfeljebb óránként
-const BUDGET = 7 * 6e4;                              // az elemzésre szánt idő: ha lejár, abból teszünk ki tippet, amit addig kiértékeltünk
+const TOMORROW_H = 12;                               // a holnapi meccsekre tippet ettől az órától (budapesti idő) keres
+const BUDGET = 4 * 6e4;                              // az elemzésre szánt idő: ha lejár, abból teszünk ki tippet, amit addig kiértékeltünk
 const budapestHour = t => +new Date(t).toLocaleTimeString('hu-HU', { timeZone: 'Europe/Budapest', hour: '2-digit', hour12: false }).slice(0, 2);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
@@ -87,62 +88,67 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
 
   if (open || missing) log(`lezáratlan tipp: ${open} (a meccs még nem ért véget), ${missing} (a meccs nem található az ESPN-en)`);
 
-  // 2) közzététel
+  // 2) közzététel: mára (8–22 óra között) és holnapra (TOMORROW_H órától)
   const hr = budapestHour(now);
   if (hr < FROM_H || hr > TO_H) return { settled, published: 0, note: 'időablakon kívül' };
-  const metaRef = db.doc(`statsAuto/${today}`), meta = (await metaRef.get()).data?.() || {};
-  // a korábban kitett, még el nem kezdődött csapatgól tippeket (nem főtipp) főtippre cseréljük
-  const todayEvs = await board(today), dayTips = await readDay(today);
-  const team = dayTips.filter(t => (t.mk === 'tth' || t.mk === 'tta') && (!t.status || t.status === 'pend') && !t.result && todayEvs[t.sid] && status(todayEvs[t.sid]).type.state === 'pre');
-  const teamIds = new Set(team.map(t => t.id));
-  const ids = new Set((meta.ids || []).filter(i => !teamIds.has(i))); dayTips.forEach(t => { if (!teamIds.has(t.id)) ids.add(t.id); });
-  if (team.length) log('cserélendő csapatgól tipp:', team.length);
-  if (ids.size >= MAX) return { settled, published: 0, note: 'a napi keret betelt' };
-  if (!team.length && meta.t && now - meta.t < EVERY && ids.size >= NEED) return { settled, published: 0, note: 'nemrég futott' };
+  const publishDay = async (d, label) => {
+    const metaRef = db.doc(`statsAuto/${d}`), meta = (await metaRef.get()).data?.() || {};
+    // a korábban kitett, még el nem kezdődött csapatgól tippeket (nem főtipp) főtippre cseréljük
+    const todayEvs = await board(d), dayTips = await readDay(d);
+    const team = dayTips.filter(t => (t.mk === 'tth' || t.mk === 'tta') && (!t.status || t.status === 'pend') && !t.result && todayEvs[t.sid] && status(todayEvs[t.sid]).type.state === 'pre');
+    const teamIds = new Set(team.map(t => t.id));
+    const ids = new Set((meta.ids || []).filter(i => !teamIds.has(i))); dayTips.forEach(t => { if (!teamIds.has(t.id)) ids.add(t.id); });
+    if (team.length) log(`${label}: cserélendő csapatgól tipp:`, team.length);
+    if (ids.size >= MAX) return { published: 0, note: 'a napi keret betelt' };
+    if (!team.length && meta.t && now - meta.t < EVERY && ids.size >= NEED) return { published: 0, note: 'nemrég futott' };
 
-  const todayAll = Object.values(await board(today)).filter(e => day(e.date) === today);
-  const pre = todayAll.filter(e => status(e).type.state === 'pre'), late = pre.filter(e => tms(e.date) > now + 30 * 6e4), scan = late.filter(e => SCANS.includes(e.slug));
-  let evs = scan.filter(e => ![side(e, 'home'), side(e, 'away')].some(c => youthRe.test(c.team.displayName)));
-  log(`mai meccs: ${todayAll.length} → még nem kezdődött: ${pre.length} → 30+ perc múlva: ${late.length} → figyelt bajnokság: ${scan.length} → ifjúsági nélkül: ${evs.length}`);
-  if (!scan.length && late.length) log('nem figyelt bajnokságok:', [...new Set(late.map(e => e.slug || '?'))].slice(0, 25).join(', '));
-  evs.sort((a, b) => SCANS.indexOf(a.slug) - SCANS.indexOf(b.slug) || tms(a.date) - tms(b.date));   // a nagy bajnokságok előre
-  log('elemzendő meccs:', evs.length);
-  const t0 = Date.now(); let i = 0, skipped = 0;
-  await Promise.all([0, 1, 2, 3].map(async () => {
-    while (i < evs.length) {
-      if (Date.now() - t0 > BUDGET) { skipped = evs.length - i; i = evs.length; break; }
-      const e = evs[i++]; try { await goalsStage(e); } catch (x) { log('elemzés hiba', e.id, x.message); }
+    const todayAll = Object.values(await board(d)).filter(e => day(e.date) === d);
+    const pre = todayAll.filter(e => status(e).type.state === 'pre'), late = pre.filter(e => tms(e.date) > now + 30 * 6e4), scan = late.filter(e => SCANS.includes(e.slug));
+    let evs = scan.filter(e => ![side(e, 'home'), side(e, 'away')].some(c => youthRe.test(c.team.displayName)));
+    log(`${label} meccs: ${todayAll.length} → még nem kezdődött: ${pre.length} → 30+ perc múlva: ${late.length} → figyelt bajnokság: ${scan.length} → ifjúsági nélkül: ${evs.length}`);
+    if (!scan.length && late.length) log('nem figyelt bajnokságok:', [...new Set(late.map(e => e.slug || '?'))].slice(0, 25).join(', '));
+    evs.sort((a, b) => SCANS.indexOf(a.slug) - SCANS.indexOf(b.slug) || tms(a.date) - tms(b.date));   // a nagy bajnokságok előre
+    log(`${label}: elemzendő meccs:`, evs.length);
+    const t0 = Date.now(); let i = 0, skipped = 0;
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      while (i < evs.length) {
+        if (Date.now() - t0 > BUDGET) { skipped = evs.length - i; i = evs.length; break; }
+        const e = evs[i++]; try { await goalsStage(e); } catch (x) { log('elemzés hiba', e.id, x.message); }
+      }
+    }));
+    if (skipped) log('időkeret lejárt, kihagyva:', skipped, 'meccs');
+    log('kiértékelt meccs:', evs.filter(e => E[e.id]?.ready).length);
+
+    // csak a főtipp kerül ki (a csapatgól tippeket nem tesszük ki)
+    const cands = evs.flatMap(e => { const x = E[e.id]; return x?.ready ? ['main'].flatMap(k => x[k] && mapKey(x[k].key) ? [{ e, t: x[k] }] : []) : []; })
+      .sort((a, b) => b.t.v - a.t.v).filter((z, k, all) => all.findIndex(y => y.e === z.e) === k)
+      .filter(z => !ids.has('vs_' + z.e.id));
+    let pick = cands.filter(z => z.t.v >= MIN).slice(0, MAX - ids.size);
+    if (ids.size + pick.length < NEED) pick = cands.filter(z => z.t.v >= FILL).slice(0, NEED - ids.size);
+
+    for (const { e, t } of pick) {
+      const mp = mapKey(t.key), hn = side(e, 'home').team.displayName, an = side(e, 'away').team.displayName;
+      let od = null; try { od = parseOdds(e.competitions?.[0]?.odds); } catch { }
+      const po = pickOdds(t.key, od, t.v);
+      const row = { sport: 'labdarugas', date: day(e.date), time: hm(e.date), league: e.lg, home: hn, away: an, mk: mp.mk, sd: mp.sd, ln: mp.ln,
+        pick: buildPick({ sport: 'labdarugas', mk: mp.mk, sd: mp.sd, ln: mp.ln, home: hn, away: an }), odds: po.odds, oddsSrc: po.src, tfix: 1, tipster: name, status: 'pend', result: '',
+        auto: 'stats', sid: e.id, conf: t.v, created: now };
+      await tips.doc('vs_' + e.id).set(row); ids.add('vs_' + e.id);
+      log('közzétéve:', hn, '-', an, '|', row.pick, `(${t.v}%) @${row.odds} (${po.src === 'real' ? 'valódi' : 'modell'} szorzó) – ${name}`);
     }
-  }));
-  if (skipped) log('időkeret lejárt, kihagyva:', skipped, 'meccs');
-  log('kiértékelt meccs:', evs.filter(e => E[e.id]?.ready).length);
-
-  // csak a főtipp kerül ki (a csapatgól tippeket nem tesszük ki)
-  const cands = evs.flatMap(e => { const x = E[e.id]; return x?.ready ? ['main'].flatMap(k => x[k] && mapKey(x[k].key) ? [{ e, t: x[k] }] : []) : []; })
-    .sort((a, b) => b.t.v - a.t.v).filter((z, k, all) => all.findIndex(y => y.e === z.e) === k)
-    .filter(z => !ids.has('vs_' + z.e.id));
-  let pick = cands.filter(z => z.t.v >= MIN).slice(0, MAX - ids.size);
-  if (ids.size + pick.length < NEED) pick = cands.filter(z => z.t.v >= FILL).slice(0, NEED - ids.size);
-
-  for (const { e, t } of pick) {
-    const mp = mapKey(t.key), hn = side(e, 'home').team.displayName, an = side(e, 'away').team.displayName;
-    let od = null; try { od = parseOdds(e.competitions?.[0]?.odds); } catch { }
-    const po = pickOdds(t.key, od, t.v);
-    const row = { sport: 'labdarugas', date: day(e.date), time: hm(e.date), league: e.lg, home: hn, away: an, mk: mp.mk, sd: mp.sd, ln: mp.ln,
-      pick: buildPick({ sport: 'labdarugas', mk: mp.mk, sd: mp.sd, ln: mp.ln, home: hn, away: an }), odds: po.odds, oddsSrc: po.src, tfix: 1, tipster: name, status: 'pend', result: '',
-      auto: 'stats', sid: e.id, conf: t.v, created: now };
-    await tips.doc('vs_' + e.id).set(row); ids.add('vs_' + e.id);
-    log('közzétéve:', hn, '-', an, '|', row.pick, `(${t.v}%) @${row.odds} (${po.src === 'real' ? 'valódi' : 'modell'} szorzó) – ${name}`);
-  }
-  // a csapatgól tippek helyét átvette a főtipp; ami megmaradt, azt töröljük, ha van legalább NEED főtipp (különben maradnak)
-  let dropped = 0; const enough = ids.size >= NEED;
-  for (const t of team) {
-    if (ids.has(t.id)) continue;   // ugyanarra a meccsre már főtipp került (felülírta)
-    if (enough) { await tips.doc(t.id).delete(); dropped++; log('törölve (csapatgól, nem főtipp):', t.home, '-', t.away, '|', t.pick); }
-    else ids.add(t.id);
-  }
-  if (team.length && !enough) log('kevesebb mint', NEED, 'főtipp van, a régi tippek egyelőre maradnak');
-  await metaRef.set({ ids: [...ids], t: now });
-  log('összesen ma:', ids.size, 'tipp, most közzétéve:', pick.length);
-  return { settled, published: pick.length, today: ids.size, replaced: team.length, analyzed: evs.filter(e => E[e.id]?.ready).length, candidates: cands.length };
+    // a csapatgól tippek helyét átvette a főtipp; ami megmaradt, azt töröljük, ha van legalább NEED főtipp (különben maradnak)
+    let dropped = 0; const enough = ids.size >= NEED;
+    for (const t of team) {
+      if (ids.has(t.id)) continue;   // ugyanarra a meccsre már főtipp került (felülírta)
+      if (enough) { await tips.doc(t.id).delete(); dropped++; log('törölve (csapatgól, nem főtipp):', t.home, '-', t.away, '|', t.pick); }
+      else ids.add(t.id);
+    }
+    if (team.length && !enough) log('kevesebb mint', NEED, 'főtipp van, a régi tippek egyelőre maradnak');
+    await metaRef.set({ ids: [...ids], t: now });
+    log(`összesen ${label}:`, ids.size, 'tipp, most közzétéve:', pick.length);
+    return { published: pick.length, total: ids.size, replaced: team.length, analyzed: evs.filter(e => E[e.id]?.ready).length, candidates: cands.length };
+  };
+  const days = { [today]: await publishDay(today, 'ma') };
+  if (hr >= TOMORROW_H) { const tm = shift(today, 1); days[tm] = await publishDay(tm, 'holnap'); }
+  return { settled, published: Object.values(days).reduce((n, x) => n + x.published, 0), days };
 }

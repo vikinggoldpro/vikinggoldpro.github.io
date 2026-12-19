@@ -9,17 +9,39 @@ const budapestHour = t => +new Date(t).toLocaleTimeString('hu-HU', { timeZone: '
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 const boards = {};
+const landOf = slug => LANDS[slug?.split('.')[0]];
 async function board(date) {   // egy nap meccsei: id -> esemény (bajnokság-azonosítóval és névvel)
   if (boards[date]) return boards[date];
-  const d = await getNow(`all/scoreboard?dates=${date.replaceAll('-', '')}&limit=900`);
-  const lg = {}; (d.leagues || []).forEach(l => lg[l.id] = l);
-  const out = {};
-  (d.events || []).forEach(e => {
-    e.lid = e.uid?.match(/l:(\d+)/)?.[1]; const l = lg[e.lid];
-    e.slug = l?.slug; const land = LANDS[e.slug?.split('.')[0]];
-    e.lg = (land ? land + ': ' : '') + (l?.name || (e.season?.slug || 'Egyéb').replaceAll('-', ' '));
-    out[e.id] = e;
-  });
+  const out = {}, d8 = date.replaceAll('-', '');
+  // 1) az összesített lista
+  try {
+    const d = await getNow(`all/scoreboard?dates=${d8}&limit=900`);
+    const lg = {}; (d.leagues || []).forEach(l => lg[l.id] = l);
+    (d.events || []).forEach(e => {
+      e.lid = e.uid?.match(/l:(\d+)/)?.[1]; const l = lg[e.lid];
+      e.slug = l?.slug || e.league?.slug;
+      e.lg = (landOf(e.slug) ? landOf(e.slug) + ': ' : '') + (l?.name || (e.season?.slug || 'Egyéb').replaceAll('-', ' '));
+      out[e.id] = e;
+    });
+    const withSlug = Object.values(out).filter(e => e.slug).length, scan = Object.values(out).filter(e => SCANS.includes(e.slug)).length;
+    log(`${date}: összesített lista: ${Object.keys(out).length} meccs, ebből bajnokság-azonosítóval ${withSlug}, a figyeltek között ${scan}`);
+  } catch (x) { log(`${date}: az összesített lista nem jött le:`, x.message); }
+  // 2) ha az összesítőből nem jött ki a figyelt bajnokságok egyike sem, bajnokságonként kérdezzük le
+  if (!Object.values(out).some(e => SCANS.includes(e.slug))) {
+    log(`${date}: bajnokságonkénti lekérdezés`);
+    let q = 0, ok = 0;
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      while (q < SCANS.length) {
+        const slug = SCANS[q++];
+        try {
+          const d = await getNow(`${slug}/scoreboard?dates=${d8}`); ok++;
+          const name = d.leagues?.[0]?.name || slug;
+          (d.events || []).forEach(e => { e.lid = d.leagues?.[0]?.id; e.slug = slug; e.lg = (landOf(slug) ? landOf(slug) + ': ' : '') + name; out[e.id] = e; });
+        } catch (x) { log(`  ${slug}: ${x.message}`); }
+      }
+    }));
+    log(`${date}: bajnokságonként ${ok}/${SCANS.length} lekérdezés sikerült, összesen ${Object.keys(out).length} meccs`);
+  }
   return boards[date] = out;
 }
 const shift = (date, n) => day(new Date(date + 'T12:00:00Z').getTime() + n * 864e5);
@@ -54,8 +76,11 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   let name = tipster;
   if (!name) { const a = await db.collection('admins').get(); name = a.docs.map(x => x.data().name).filter(Boolean)[0] || 'SpartansStats'; }
 
-  let evs = Object.values(await board(today)).filter(e => day(e.date) === today && status(e).type.state === 'pre' && tms(e.date) > now + 30 * 6e4 && SCANS.includes(e.slug)
-    && ![side(e, 'home'), side(e, 'away')].some(c => youthRe.test(c.team.displayName)));
+  const todayAll = Object.values(await board(today)).filter(e => day(e.date) === today);
+  const pre = todayAll.filter(e => status(e).type.state === 'pre'), late = pre.filter(e => tms(e.date) > now + 30 * 6e4), scan = late.filter(e => SCANS.includes(e.slug));
+  let evs = scan.filter(e => ![side(e, 'home'), side(e, 'away')].some(c => youthRe.test(c.team.displayName)));
+  log(`mai meccs: ${todayAll.length} → még nem kezdődött: ${pre.length} → 30+ perc múlva: ${late.length} → figyelt bajnokság: ${scan.length} → ifjúsági nélkül: ${evs.length}`);
+  if (!scan.length && late.length) log('nem figyelt bajnokságok:', [...new Set(late.map(e => e.slug || '?'))].slice(0, 25).join(', '));
   evs.sort((a, b) => SCANS.indexOf(a.slug) - SCANS.indexOf(b.slug) || tms(a.date) - tms(b.date));   // a nagy bajnokságok előre
   log('elemzendő meccs:', evs.length);
   const t0 = Date.now(); let i = 0, skipped = 0;

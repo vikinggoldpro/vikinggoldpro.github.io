@@ -1085,30 +1085,71 @@ function keyStats(hn, an, h, a) {
     ['2,5 gól felett', m => share(m, x => x.gf + x.ga > 2)], ['Mindkét csapat gólt szerzett', m => share(m, x => x.gf && x.ga)], ['Kapott gól nélkül', m => share(m, x => !x.ga)]]);
 }
 
-// ---------- tabella (ESPN standings) ----------
-const standP = {};
+// ---------- tabella (ESPN állás + élő meccsek + forma) ----------
+const standP = {}, histP = {};
 const standings = slug => standP[slug] ||= get('standings', `https://site.api.espn.com/apis/v2/sports/soccer/${slug}/`).catch(x => { delete standP[slug]; throw x; });
+const d8 = t => new Date(t).toISOString().slice(0, 10).replaceAll('-', '');
+// a bajnokság korábbi (2 napnál régebbi) meccsei a formához: egyszer töltjük le
+const histEv = slug => histP[slug] ||= getNow(`${slug}/scoreboard?dates=${d8(Date.now() - 75 * 864e5)}-${d8(Date.now() - 2 * 864e5)}&limit=1000`).then(d => d.events || []).catch(() => { delete histP[slug]; return []; });
+// az utolsó 2 nap meccsei: itt látszanak az élő és a most befejezett meccsek (minden megnyitáskor / percenként frissül)
+const recentEv = slug => getNow(`${slug}/scoreboard?dates=${d8(Date.now() - 864e5)}-${d8(Date.now() + 864e5)}&limit=200`).then(d => d.events || []).catch(() => []);
+const evState = ev => (ev.competitions?.[0]?.status || ev.status)?.type?.state;
 async function showTable(el) {
   const e = byId[el.dataset.id], box = el.querySelector('[data-lt]'), slug = E[e.id]?.r?.slug;
   if (!box) return;
   if (!slug) { box.innerHTML = '<p>Ehhez a mérkőzéshez nincs tabella.</p>'; return; }
-  try {
-    const d = await standings(slug), ids = [String(side(e, 'home').team.id), String(side(e, 'away').team.id)];
-    const groups = (d.children?.length ? d.children : [d]).map(g => ({ name: d.children?.length ? g.name : '', en: g.standings?.entries || [] })).filter(g => g.en.length);
-    const mine = groups.filter(g => g.en.some(x => ids.includes(String(x.team?.id))));
-    const show = mine.length ? mine : groups.length === 1 ? groups : [];
-    if (!show.length) { box.innerHTML = '<p>Ehhez a sorozathoz nincs tabella.</p>'; return; }
-    const sv = (x, n) => { const v = x.stats?.find(z => z.name === n)?.value; return v == null || isNaN(v) ? '' : v; };
-    const bg = id => id === ids[0] ? 'rgba(77,163,255,.24)' : id === ids[1] ? 'rgba(255,180,84,.2)' : 'transparent';
-    const th = 'padding:6px 4px;color:var(--soft);font-weight:600';
-    box.innerHTML = show.map(g => {
-      const rows = [...g.en].sort((a, b) => (sv(a, 'rank') || 99) - (sv(b, 'rank') || 99));
-      return `${g.name ? `<h3>${esc(g.name)}</h3>` : ''}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;text-align:center"><tr><th style="${th}">#</th><th style="${th};text-align:left">Csapat</th><th style="${th}">M</th><th style="${th}">GY</th><th style="${th}">D</th><th style="${th}">V</th><th style="${th}">Gól</th><th style="${th}">GK</th><th style="${th}">P</th></tr>${rows.map(x => {
-        const id = String(x.team?.id), hit = ids.includes(id), diff = sv(x, 'pointDifferential');
-        return `<tr data-me="${hit ? 1 : ''}" style="border-top:1px solid var(--line);background:${bg(id)};${hit ? 'font-weight:800' : ''}"><td style="padding:7px 4px">${sv(x, 'rank')}</td><td style="text-align:left;white-space:nowrap">${esc(x.team?.displayName || x.team?.name || '')}</td><td>${sv(x, 'gamesPlayed')}</td><td>${sv(x, 'wins')}</td><td>${sv(x, 'ties')}</td><td>${sv(x, 'losses')}</td><td>${sv(x, 'pointsFor')}:${sv(x, 'pointsAgainst')}</td><td>${diff > 0 ? '+' + diff : diff}</td><td><b>${sv(x, 'points')}</b></td></tr>`;
-      }).join('')}</table></div>`;
-    }).join('') + `<p class="small"><span style="color:${HOMEC}">■</span> ${esc(side(e, 'home').team.displayName)} &nbsp; <span style="color:${AWAYC}">■</span> ${esc(side(e, 'away').team.displayName)}. M = meccs, GY = győzelem, D = döntetlen, V = vereség, GK = gólkülönbség, P = pont. A tabella a jelenlegi állást mutatja.</p>`;
-  } catch (x) { box.innerHTML = `<p>A tabella most nem tölthető be (${esc(x.message)}).</p>`; }
+  if (!document.getElementById('vs-lt-css')) document.head.insertAdjacentHTML('beforeend', '<style id="vs-lt-css">@keyframes vsLive{0%,100%{opacity:1}50%{opacity:.35}}.vs-fm{display:inline-flex;gap:3px;vertical-align:middle}.vs-fm i{display:inline-block;min-width:22px;height:22px;line-height:22px;border-radius:5px;font-weight:700;font-size:.66rem;font-style:normal;color:#fff;text-align:center}.vs-lv{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:5px;font-size:.72rem;font-weight:800;color:#fff;vertical-align:middle}.vs-live-dot{animation:vsLive 1.1s infinite}</style>');
+  const render = async first => {
+    clearTimeout(box._tm);
+    try {
+      if (box._live) delete standP[slug];   // élő meccsek mellett az alap állást is frissen kérjük
+      const [d, hist, rec] = await Promise.all([standings(slug), histEv(slug), recentEv(slug)]);
+      const ids = [String(side(e, 'home').team.id), String(side(e, 'away').team.id)];
+      const groups = (d.children?.length ? d.children : [d]).map(g => ({ name: d.children?.length ? g.name : '', en: g.standings?.entries || [] })).filter(g => g.en.length);
+      const mine = groups.filter(g => g.en.some(x => ids.includes(String(x.team?.id))));
+      const show = mine.length ? mine : groups.length === 1 ? groups : [];
+      if (!show.length) { box.innerHTML = '<p>Ehhez a sorozathoz nincs tabella.</p>'; return; }
+
+      // meccsek: forma (befejezettek) és élő állás
+      const all = new Map(); [...hist, ...rec].forEach(ev => all.set(ev.id, ev));
+      const res = {}, live = new Map();
+      [...all.values()].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach(ev => {
+        const c = ev.competitions?.[0]?.competitors || [], h = c.find(z => z.homeAway === 'home'), a = c.find(z => z.homeAway === 'away'), s = evState(ev);
+        if (!h || !a || h.score == null || a.score == null) return;
+        const hs = +h.score, as = +a.score; if (isNaN(hs) || isNaN(as)) return;
+        const hid = String(h.team?.id), aid = String(a.team?.id), stt = (ev.competitions?.[0]?.status || ev.status)?.type || {};
+        if (s === 'post') { (res[hid] ||= []).push(hs > as ? 'GY' : hs < as ? 'V' : 'D'); (res[aid] ||= []).push(as > hs ? 'GY' : as < hs ? 'V' : 'D'); }
+        else if (s === 'in') { const m = stt.shortDetail || stt.detail || ''; live.set(hid, { gf: hs, ga: as, m }); live.set(aid, { gf: as, ga: hs, m }); }
+      });
+      box._live = live.size > 0;
+
+      const sv = (x, n) => { const v = x.stats?.find(z => z.name === n)?.value; return v == null || isNaN(v) ? 0 : +v; };
+      const bg = id => id === ids[0] ? 'rgba(77,163,255,.24)' : id === ids[1] ? 'rgba(255,180,84,.2)' : 'transparent';
+      const th = 'padding:6px 4px;color:var(--soft);font-weight:600';
+      const FC = { GY: '#1faa59', D: '#f5a524', V: '#e5383b' }, RED = '#ff5c5c';
+      const css = 'font-weight:700;padding:7px 4px';
+      box.innerHTML = show.map(g => {
+        const base = [...g.en].sort((a, b) => (sv(a, 'rank') || 999) - (sv(b, 'rank') || 999)).map((x, i) => {
+          const id = String(x.team?.id), lv = live.get(id);
+          const r = { id, name: x.team?.displayName || x.team?.name || '', logo: x.team?.logos?.[0]?.href || '', color: x.note?.color || '', rank0: sv(x, 'rank') || i + 1,
+            p: sv(x, 'gamesPlayed'), w: sv(x, 'wins'), d: sv(x, 'ties'), l: sv(x, 'losses'), gf: sv(x, 'pointsFor'), ga: sv(x, 'pointsAgainst'), pts: sv(x, 'points'), lv };
+          if (lv) { r.p++; r.gf += lv.gf; r.ga += lv.ga; if (lv.gf > lv.ga) { r.w++; r.pts += 3; } else if (lv.gf < lv.ga) r.l++; else { r.d++; r.pts += 1; } }
+          r.gd = r.gf - r.ga; return r;
+        });
+        const anyLive = base.some(r => r.lv), colorAt = base.map(r => r.color);   // a szín a helyezéshez tartozik (BL, EL, kiesés...)
+        const rows = anyLive ? [...base].sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.rank0 - b.rank0) : base;
+        return `${g.name ? `<h3>${esc(g.name)}</h3>` : ''}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;text-align:center"><tr><th style="${th}">#</th><th style="${th};text-align:left">CSAPAT</th><th style="${th}">LM</th><th style="${th}">GY</th><th style="${th}">D</th><th style="${th}">V</th><th style="${th}">G</th><th style="${th}">GK</th><th style="${th}">P</th><th style="${th}">FORMA</th></tr>${rows.map((r, i) => {
+          const pos = anyLive ? i + 1 : r.rank0, hit = ids.includes(r.id), arrow = anyLive && pos < r.rank0 ? '<span style="color:#1faa59;font-size:.7rem"> ▲</span>' : anyLive && pos > r.rank0 ? '<span style="color:#e5383b;font-size:.7rem"> ▼</span>' : '';
+          const c = r.lv ? `${css};color:${RED}` : css, form = (res[r.id] || []).slice(-5).reverse();
+          const lvBadge = r.lv ? `<span class="vs-lv" title="${esc(r.lv.m)}" style="background:${r.lv.gf > r.lv.ga ? '#1faa59' : r.lv.gf < r.lv.ga ? '#e5383b' : '#f5a524'}">${r.lv.gf}-${r.lv.ga}</span>` : '';
+          const rk = colorAt[pos - 1] || '';
+          return `<tr data-me="${hit ? 1 : ''}" style="border-top:1px solid var(--line);background:${bg(r.id)}"><td style="padding:7px 4px;white-space:nowrap"><span style="display:inline-block;min-width:22px;padding:2px 0;border-radius:4px;font-weight:800;${rk ? `background:${rk};color:#fff` : ''}">${pos}</span></td><td style="text-align:left;white-space:nowrap;${hit ? 'font-weight:800' : ''}">${r.logo ? `<img src="${esc(r.logo)}" alt="" width="18" height="18" loading="lazy" style="vertical-align:middle;margin-right:6px">` : ''}${esc(r.name)}${arrow}${lvBadge}</td><td style="${c}">${r.p}</td><td style="${c}">${r.w}</td><td style="${c}">${r.d}</td><td style="${c}">${r.l}</td><td style="${c}">${r.gf}:${r.ga}</td><td style="${c}">${r.gd > 0 ? '+' + r.gd : r.gd}</td><td style="${c};font-size:.9rem">${r.pts}</td><td style="white-space:nowrap"><span class="vs-fm"><i${r.lv ? ' class="vs-live-dot"' : ''} style="background:${r.lv ? '#e5383b' : '#555'}">?</i>${form.map(f => `<i style="background:${FC[f]}">${f}</i>`).join('')}</span></td></tr>`;
+        }).join('')}</table></div>`;
+      }).join('') + `<p class="small"><span style="color:${HOMEC}">■</span> ${esc(side(e, 'home').team.displayName)} &nbsp; <span style="color:${AWAYC}">■</span> ${esc(side(e, 'away').team.displayName)}. LM = lejátszott meccs, GY = győzelem, D = döntetlen, V = vereség, G = gólarány, GK = gólkülönbség, P = pont. A forma a legutóbbi 5 meccs (legfrissebb elöl, ? = következő meccs).${live.size ? ' <b style="color:#ff5c5c">Piros: élő mérkőzés – az állás a jelenlegi eredménnyel számolva, percenként frissül.</b>' : ''}</p>`;
+      if (box._live) box._tm = setTimeout(() => { if (document.body.contains(box)) render(false); }, 60000);
+    } catch (x) { if (first || !box.innerHTML) box.innerHTML = `<p>A tabella most nem tölthető be (${esc(x.message)}).</p>`; }
+  };
+  await render(true);
 }
 async function showCards(el) {
   const e = byId[el.dataset.id], box = el.querySelector('[data-cards]');

@@ -1171,7 +1171,7 @@ q.oninput = () => draw(true);
 const AUTO = { pub: [], loaded: 0, busy: false, err: '' };
 const AUTO_MIN = 68, AUTO_FILL = 62, AUTO_MAX = 4, AUTO_NEED = 2;   // napi 2–4 tipp, 68%-tól (ha kevés van, 62%-tól tölti fel kettőig)
 const autoOk = () => !!(FB?.isAdmin && FB.getDocs && FB.query && FB.where && FB.collection && FB.updateDoc && FB.setDoc);
-const autoOn = () => autoOk() && store.get('auto') !== '0';
+const autoOn = () => autoOk() && store.get('auto') === '1';   // a szerver (GitHub Actions) csinálja; ez csak tartalék, alapból ki van kapcsolva
 let mkP = null; const markets = () => mkP ||= import('/js/markets.js');
 const youthRe = /(^|\s)(jong|u-?\d{2}|ii|iii|reserves?|youth)(\s|$)|\sB$/i;
 // a modell piacnevéből a Tippek oldal piaca (így az oldal maga is ki tudja értékelni)
@@ -1254,7 +1254,7 @@ function autoUi() {
   if (!autoEl || !autoOk()) return;
   const on = autoOn(), n = AUTO.pub.filter(t => t.date === day(Date.now())).length, w = AUTO.pub.filter(t => t.status === 'win').length, l = AUTO.pub.filter(t => t.status === 'loss').length;
   autoEl.classList.toggle('off', !on);
-  setH(autoEl, `<span>🤖 Automatikus tippközlés: <b>${on ? 'BE' : 'KI'}</b> · ma ${n}/${AUTO_MAX} tipp a Tippek oldalon${w + l ? ` · lezárt: ${w} nyert, ${l} vesztett` : ''}</span><button type="button" data-auto>${on ? 'Szüneteltetés' : 'Bekapcsolás'}</button>${AUTO.err ? `<small>${esc(AUTO.err)}</small>` : ''}`);
+  setH(autoEl, `<span>🤖 Böngészős tartalék-közzététel: <b>${on ? 'BE' : 'KI'}</b> · ma ${n}/${AUTO_MAX} tipp a Tippek oldalon${w + l ? ` · lezárt: ${w} nyert, ${l} vesztett` : ''}</span><button type="button" data-auto>${on ? 'Szüneteltetés' : 'Bekapcsolás'}</button>${AUTO.err ? `<small>${esc(AUTO.err)}</small>` : ''}`);
 }
 setInterval(tick, 1000);
 load();

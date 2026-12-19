@@ -108,7 +108,8 @@ export async function run(db, { now = Date.now(), tipster = process.env.TIPSTER 
   if (skipped) log('időkeret lejárt, kihagyva:', skipped, 'meccs');
   log('kiértékelt meccs:', evs.filter(e => E[e.id]?.ready).length);
 
-  const cands = evs.flatMap(e => { const x = E[e.id]; return x?.ready ? ['main', 'team'].flatMap(k => x[k] && mapKey(x[k].key) ? [{ e, t: x[k] }] : []) : []; })
+  // csak a főtipp kerül ki (a csapatgól tippeket nem tesszük ki)
+  const cands = evs.flatMap(e => { const x = E[e.id]; return x?.ready ? ['main'].flatMap(k => x[k] && mapKey(x[k].key) ? [{ e, t: x[k] }] : []) : []; })
     .sort((a, b) => b.t.v - a.t.v).filter((z, k, all) => all.findIndex(y => y.e === z.e) === k)
     .filter(z => !ids.has('vs_' + z.e.id));
   let pick = cands.filter(z => z.t.v >= MIN).slice(0, MAX - ids.size);
